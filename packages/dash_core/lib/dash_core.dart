@@ -4,3 +4,4 @@ library;
 export 'src/dash_module.dart';
 export 'src/dash_shell.dart';
 export 'src/dash_theme.dart';
+export 'src/responsive_grid.dart';

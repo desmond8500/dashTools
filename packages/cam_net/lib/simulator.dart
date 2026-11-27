@@ -26,8 +26,8 @@ class FakeCamera {
 
   int get port => server.port;
 
-  static Future<FakeCamera> start({int port = 0}) async {
-    final s = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  static Future<FakeCamera> start({int port = 0, String host = '127.0.0.1'}) async {
+    final s = await HttpServer.bind(InternetAddress(host), port);
     final cam = FakeCamera._(s);
     s.listen(cam._handle);
     return cam;

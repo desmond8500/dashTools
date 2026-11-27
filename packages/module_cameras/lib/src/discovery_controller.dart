@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 /// État de la page de découverte.
 class DiscoveryController extends ChangeNotifier {
   DiscoveryController({DiscoveryService Function()? serviceFactory})
-      : _serviceFactory = serviceFactory ?? DiscoveryService.new;
+    : _serviceFactory = serviceFactory ?? DiscoveryService.new;
 
   final DiscoveryService Function() _serviceFactory;
 
@@ -68,23 +68,28 @@ class DiscoveryController extends ChangeNotifier {
     notifyListeners();
     final service = _service = _serviceFactory();
     _sub = service
-        .run(DiscoveryOptions(
-          useSadp: useSadp,
-          useOnvifMulticast: useOnvif,
-          ranges: ranges,
-          vendors: vendors,
-          showOtherOnvif: showOther,
-        ))
-        .listen((snap) {
-      cameras = snap.cameras;
-      progress = snap.scanProgress;
-      warnings = snap.errors;
-      running = snap.running;
-      notifyListeners();
-    }, onDone: () {
-      running = false;
-      notifyListeners();
-    });
+        .run(
+          DiscoveryOptions(
+            useSadp: useSadp,
+            useOnvifMulticast: useOnvif,
+            ranges: ranges,
+            vendors: vendors,
+            showOtherOnvif: showOther,
+          ),
+        )
+        .listen(
+          (snap) {
+            cameras = snap.cameras;
+            progress = snap.scanProgress;
+            warnings = snap.errors;
+            running = snap.running;
+            notifyListeners();
+          },
+          onDone: () {
+            running = false;
+            notifyListeners();
+          },
+        );
   }
 
   void stop() {

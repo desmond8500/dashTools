@@ -6,6 +6,10 @@ Premier module : **Caméras**, pour détecter et reconfigurer les caméras **Hik
 
 ![Découverte](docs/capture-decouverte.png)
 
+![Fiche caméra](docs/capture-camera.png)
+
+L'interface s'adapte à la taille de la fenêtre : les cartes passent de 1 à 4 colonnes (`ResponsiveGrid` dans `dash_core`), et sur grand écran le panneau de recherche se place à gauche des résultats.
+
 ## Structure
 
 ```
@@ -61,10 +65,10 @@ flutter run -d windows   # ou macos, linux, android, ios
 ### Tester sans caméra
 
 ```bash
-cd packages/cam_net && dart run tool/simulator.dart
+cd packages/cam_net && dart run tool/simulator.dart      # ajouter « 4 » sous Linux pour 4 caméras
 ```
 
-Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` puis ouvrir la caméra trouvée.
+Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` (ou `127.0.0.1-4`) puis ouvrir la caméra trouvée.
 
 ### Tests
 

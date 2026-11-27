@@ -15,7 +15,8 @@ class CamerasModule extends DashModule {
   @override
   String get title => 'Caméras';
   @override
-  String get description => 'Détecter et reconfigurer les caméras Hikvision et Honeywell sur n\'importe quelle plage réseau.';
+  String get description =>
+      'Détecter et reconfigurer les caméras Hikvision et Honeywell sur n\'importe quelle plage réseau.';
   @override
   IconData get icon => Icons.videocam_outlined;
 
