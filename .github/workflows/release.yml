@@ -1,7 +1,8 @@
 name: Release Windows
 
 # Publie une release GitHub avec le build Windows
-# à chaque tag vX.Y.Z (ex. git tag v0.1.0 && git push origin v0.1.0).
+# à chaque tag vX.Y.Z, ou à la main (Actions > Release Windows > Run workflow)
+# avec le tag voulu, qui est alors créé sur main.
 on:
   push:
     tags: ['v*.*.*']
@@ -29,7 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -66,6 +66,8 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          # Lancé à la main : le tag est créé sur le commit construit.
+          target_commitish: ${{ github.sha }}
           name: DashTools ${{ env.TAG }}
           files: dist/*
           body: |
