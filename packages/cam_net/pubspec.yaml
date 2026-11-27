@@ -1,0 +1,16 @@
+name: cam_net
+description: Découverte et configuration de caméras IP (Hikvision SADP/ISAPI, ONVIF, scan de plage IP). Pur Dart, sans Flutter.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  crypto: ^3.0.6
+  xml: ^6.5.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

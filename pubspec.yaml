@@ -1,0 +1,9 @@
+name: dashtools_workspace
+publish_to: none
+environment:
+  sdk: ^3.14.0
+workspace:
+  - apps/dashtools
+  - packages/cam_net
+  - packages/dash_core
+  - packages/module_cameras

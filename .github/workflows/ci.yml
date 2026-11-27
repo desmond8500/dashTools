@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+        working-directory: apps/dashtools
+      - run: flutter analyze
+        working-directory: packages/module_cameras
+      - run: dart analyze
+        working-directory: packages/cam_net
+      - run: dart test
+        working-directory: packages/cam_net
+      - run: flutter test
+        working-directory: packages/dash_core
+      - run: flutter test
+        working-directory: packages/module_cameras
+      - run: flutter test
+        working-directory: apps/dashtools

@@ -1,0 +1,193 @@
+/// Marque détectée pour un appareil.
+enum Vendor {
+  hikvision('Hikvision'),
+  honeywell('Honeywell'),
+  onvifGeneric('ONVIF (autre)'),
+  unknown('Inconnu');
+
+  const Vendor(this.label);
+  final String label;
+
+  /// Déduit la marque d'un texte libre (fabricant, modèle, realm HTTP...).
+  static Vendor fromText(String? text) {
+    if (text == null || text.isEmpty) return Vendor.unknown;
+    final t = text.toLowerCase();
+    // Modèles Honeywell 30/60 Series : HC30W45R2, HBD2PER1, H4W4PER3, HFD6GR1...
+    if (t.contains('honeywell') ||
+        RegExp(r'\bh(c\d{2}|[bcf][dw]\d|[234]w\d|dzp|ed\d)').hasMatch(t)) {
+      return Vendor.honeywell;
+    }
+    if (t.contains('hikvision') ||
+        t.contains('hikweb') ||
+        t.contains('app-webs') ||
+        t.contains('dnvrs-webs') ||
+        RegExp(r'\b(ds|ids|ipc)-\d').hasMatch(t)) {
+      return Vendor.hikvision;
+    }
+    return Vendor.unknown;
+  }
+}
+
+/// Méthode par laquelle un appareil a été trouvé.
+enum DiscoverySource {
+  sadp('SADP'),
+  wsDiscovery('ONVIF'),
+  rangeScan('Scan IP');
+
+  const DiscoverySource(this.label);
+  final String label;
+}
+
+/// Protocoles de gestion utilisables sur l'appareil.
+enum ManagementProtocol { isapi, onvif }
+
+/// Paramètres réseau IPv4.
+class NetworkConfig {
+  const NetworkConfig({
+    required this.ip,
+    required this.subnetMask,
+    this.gateway,
+    this.dhcp = false,
+    this.primaryDns,
+    this.secondaryDns,
+  });
+
+  final String ip;
+  final String subnetMask;
+  final String? gateway;
+  final bool dhcp;
+  final String? primaryDns;
+  final String? secondaryDns;
+
+  /// Longueur de préfixe CIDR correspondant au masque (ex. 255.255.255.0 → 24).
+  int get prefixLength => maskToPrefix(subnetMask);
+
+  NetworkConfig copyWith({
+    String? ip,
+    String? subnetMask,
+    String? gateway,
+    bool? dhcp,
+    String? primaryDns,
+    String? secondaryDns,
+  }) =>
+      NetworkConfig(
+        ip: ip ?? this.ip,
+        subnetMask: subnetMask ?? this.subnetMask,
+        gateway: gateway ?? this.gateway,
+        dhcp: dhcp ?? this.dhcp,
+        primaryDns: primaryDns ?? this.primaryDns,
+        secondaryDns: secondaryDns ?? this.secondaryDns,
+      );
+
+  @override
+  String toString() =>
+      'NetworkConfig($ip/$subnetMask gw=$gateway dhcp=$dhcp dns=$primaryDns,$secondaryDns)';
+
+  static int maskToPrefix(String mask) {
+    var bits = 0;
+    for (final part in mask.split('.')) {
+      var v = int.parse(part);
+      while (v > 0) {
+        bits += v & 1;
+        v >>= 1;
+      }
+    }
+    return bits;
+  }
+
+  static String prefixToMask(int prefix) {
+    final v = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF;
+    return [24, 16, 8, 0].map((s) => (v >> s) & 0xFF).join('.');
+  }
+}
+
+/// Un appareil trouvé sur le réseau, fusionné à partir d'une ou plusieurs sources.
+class DiscoveredCamera {
+  DiscoveredCamera({
+    required this.ip,
+    this.vendor = Vendor.unknown,
+    this.model,
+    this.serialNumber,
+    this.mac,
+    this.firmware,
+    this.subnetMask,
+    this.gateway,
+    this.dhcp,
+    this.activated,
+    this.httpPort,
+    this.httpsPort,
+    this.sdkPort,
+    this.rtspPort,
+    this.onvifXAddrs = const [],
+    this.name,
+    Set<DiscoverySource>? sources,
+    Set<ManagementProtocol>? protocols,
+    Map<String, String>? evidence,
+  })  : sources = sources ?? {},
+        protocols = protocols ?? {},
+        evidence = evidence ?? {};
+
+  String ip;
+  Vendor vendor;
+  String? model;
+  String? serialNumber;
+  String? mac;
+  String? firmware;
+  String? subnetMask;
+  String? gateway;
+  bool? dhcp;
+
+  /// `false` pour une caméra Hikvision neuve, pas encore activée (sans mot de passe).
+  bool? activated;
+  int? httpPort;
+  int? httpsPort;
+  int? sdkPort;
+  int? rtspPort;
+  List<String> onvifXAddrs;
+  String? name;
+  final Set<DiscoverySource> sources;
+  final Set<ManagementProtocol> protocols;
+
+  /// Indices bruts ayant servi à l'identification (en-tête Server, realm...).
+  final Map<String, String> evidence;
+
+  /// Clé de fusion : MAC si connue, sinon IP.
+  String get key => normalizedMac ?? ip;
+
+  String? get normalizedMac => mac == null || mac!.isEmpty
+      ? null
+      : mac!.toLowerCase().replaceAll(RegExp(r'[^0-9a-f]'), '');
+
+  /// Fusionne les informations de [other] (même appareil vu par une autre source).
+  void mergeFrom(DiscoveredCamera other) {
+    if (vendor == Vendor.unknown || vendor == Vendor.onvifGeneric) {
+      if (other.vendor != Vendor.unknown) vendor = other.vendor;
+    }
+    model ??= other.model;
+    serialNumber ??= other.serialNumber;
+    mac ??= other.mac;
+    firmware ??= other.firmware;
+    subnetMask ??= other.subnetMask;
+    gateway ??= other.gateway;
+    dhcp ??= other.dhcp;
+    activated ??= other.activated;
+    httpPort ??= other.httpPort;
+    httpsPort ??= other.httpsPort;
+    sdkPort ??= other.sdkPort;
+    rtspPort ??= other.rtspPort;
+    name ??= other.name;
+    if (onvifXAddrs.isEmpty) onvifXAddrs = other.onvifXAddrs;
+    sources.addAll(other.sources);
+    protocols.addAll(other.protocols);
+    other.evidence.forEach((k, v) => evidence.putIfAbsent(k, () => v));
+  }
+
+  /// URL de base HTTP(S) pour ISAPI.
+  Uri get baseUri => httpPort == null && httpsPort != null
+      ? Uri(scheme: 'https', host: ip, port: httpsPort)
+      : Uri(scheme: 'http', host: ip, port: httpPort ?? 80);
+
+  @override
+  String toString() =>
+      'DiscoveredCamera($ip ${vendor.label} $model sn=$serialNumber mac=$mac via ${sources.map((s) => s.label).join('+')})';
+}
