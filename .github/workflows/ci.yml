@@ -20,9 +20,30 @@ jobs:
         working-directory: packages/cam_net
       - run: dart test
         working-directory: packages/cam_net
+      - run: dart analyze
+        working-directory: packages/net_config
+      - run: dart test
+        working-directory: packages/net_config
+      - run: flutter analyze
+        working-directory: packages/module_network
+      - run: flutter test
+        working-directory: packages/module_network
       - run: flutter test
         working-directory: packages/dash_core
       - run: flutter test
         working-directory: packages/module_cameras
       - run: flutter test
         working-directory: apps/dashtools
+
+  # Vérifie sur un vrai Windows la lecture des cartes et la syntaxe des scripts PowerShell (sans rien modifier).
+  windows-net:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart test test/windows_live_test.dart
+        working-directory: packages/net_config

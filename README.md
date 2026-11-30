@@ -2,7 +2,10 @@
 
 Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosystème Dash, en Flutter.
 
-Premier module : **Caméras**, pour détecter et reconfigurer les caméras **Hikvision** et **Honeywell** sur n'importe quelle plage réseau.
+Modules :
+
+- **Caméras** : détecter et reconfigurer les caméras **Hikvision** et **Honeywell** sur n'importe quelle plage réseau ;
+- **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis.
 
 ![Découverte](docs/capture-decouverte.png)
 
@@ -17,6 +20,8 @@ apps/dashtools          App Flutter (enregistre les modules dans le shell)
 packages/dash_core      Shell commun : contrat DashModule, navigation adaptative, thème
 packages/module_cameras Module Caméras (interface Flutter)
 packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / ONVIF
+packages/module_network Module Réseau (interface Flutter)
+packages/net_config     Pur Dart : lecture / écriture IPv4 des cartes (netsh, nmcli, networksetup) + profils
 ```
 
 Monorepo en [pub workspace](https://dart.dev/tools/pub/workspaces) : un seul `flutter pub get` à la racine.
@@ -54,6 +59,27 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 - iOS : la réception multicast (SADP / WS-Discovery) demande l'entitlement `com.apple.developer.networking.multicast`, à demander à Apple. Le scan de plage fonctionne sans.
 - Android : un `MulticastLock` est pris automatiquement par `MainActivity`.
 
+## Module Réseau
+
+![Cartes réseau](docs/capture-reseau.png)
+
+![Modifier une carte](docs/capture-reseau-carte.png)
+
+- Liste des cartes du PC (Ethernet, Wi-Fi...) avec état, MAC, mode, IP / masque, passerelle, DNS.
+- Modification : DHCP ou IP statique, masque (`255.255.255.0` ou `/24`), passerelle facultative, deux DNS, DNS automatique en DHCP. Saisie vérifiée avant envoi (adresse réseau / broadcast, passerelle hors sous-réseau, masque non contigu...).
+- Bouton « Passer en DHCP » direct sur chaque carte statique.
+- **Profils** (« Bureau », « Labo caméras »...) : créer, modifier, dupliquer, supprimer, avec une carte préférée facultative. Application en un clic depuis le profil ou depuis la carte. Export / import par le presse-papiers (JSON) pour les partager entre PC.
+
+| Système | Lecture | Écriture | Droits |
+|---|---|---|---|
+| Windows | PowerShell (`Get-NetAdapter`, `Get-NetIPAddress`...) | `netsh interface ipv4` (par index de carte) | Sans admin : demande **UAC** à chaque application. Bouton « Relancer en administrateur » pour ne plus avoir de demande. |
+| Linux | `nmcli` (NetworkManager) | `nmcli connection modify` + `up` (profil créé si la carte filaire n'en a pas) | polkit, repli sur `pkexec` |
+| macOS | `networksetup` | `networksetup -setmanual / -setdhcp / -setdnsservers` | mot de passe admin (`osascript`) |
+
+Profils stockés dans `%APPDATA%\DashTools\network_profiles.json` (Windows), `~/Library/Application Support/DashTools/` (macOS), `~/.config/DashTools/` (Linux). Le module est masqué sur Android et iOS, qui ne permettent pas de changer l'IP des cartes.
+
+IPv4 uniquement pour l'instant.
+
 ## Lancer
 
 ```bash
@@ -75,4 +101,6 @@ Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123
 ```bash
 cd packages/cam_net && dart test            # moteur réseau (faux serveurs ISAPI, ONVIF, SADP, WS-Discovery)
 cd packages/module_cameras && flutter test  # interface
+cd packages/net_config && dart test         # commandes netsh / nmcli / networksetup (faux exécuteur)
+cd packages/module_network && flutter test  # interface du module Réseau
 ```

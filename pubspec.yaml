@@ -7,3 +7,6 @@ workspace:
   - packages/cam_net
   - packages/dash_core
   - packages/module_cameras
+  - packages/net_config
+  - packages/module_network
+
