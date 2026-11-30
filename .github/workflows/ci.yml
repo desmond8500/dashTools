@@ -32,6 +32,10 @@ jobs:
         working-directory: packages/dash_core
       - run: flutter test
         working-directory: packages/module_cameras
+      - run: flutter analyze
+        working-directory: packages/dash_update
+      - run: flutter test
+        working-directory: packages/dash_update
       - run: flutter test
         working-directory: apps/dashtools
 
@@ -47,3 +51,5 @@ jobs:
       - run: flutter pub get
       - run: dart test test/windows_live_test.dart
         working-directory: packages/net_config
+      - run: flutter test test/windows_script_test.dart
+        working-directory: packages/dash_update

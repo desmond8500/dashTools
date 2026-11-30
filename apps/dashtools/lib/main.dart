@@ -1,4 +1,5 @@
 import 'package:dash_core/dash_core.dart';
+import 'package:dash_update/dash_update.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
 import 'package:module_network/module_network.dart';
@@ -6,17 +7,26 @@ import 'package:module_network/module_network.dart';
 void main() => runApp(DashToolsApp());
 
 class DashToolsApp extends StatelessWidget {
-  DashToolsApp({super.key});
+  DashToolsApp({super.key, UpdateController? updates, this.checkUpdatesOnStart = true})
+    : updates = updates ?? UpdateController();
+
+  /// Mises à jour depuis les GitHub Releases (bannière au démarrage + page dédiée).
+  final UpdateController updates;
+  final bool checkUpdatesOnStart;
 
   /// Ajouter ici les prochains modules.
-  final List<DashModule> modules = [CamerasModule(), NetworkModule()];
+  late final List<DashModule> modules = [CamerasModule(), NetworkModule(), UpdatesModule(updates)];
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'DashTools',
-        debugShowCheckedModeBanner: false,
-        theme: DashTheme.light(),
-        darkTheme: DashTheme.dark(),
-        home: DashShell(title: 'DashTools', modules: modules),
-      );
+    title: 'DashTools',
+    debugShowCheckedModeBanner: false,
+    theme: DashTheme.light(),
+    darkTheme: DashTheme.dark(),
+    home: UpdateBanner(
+      controller: updates,
+      checkOnStart: checkUpdatesOnStart,
+      child: DashShell(title: 'DashTools', modules: modules),
+    ),
+  );
 }

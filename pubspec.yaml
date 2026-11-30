@@ -9,4 +9,5 @@ workspace:
   - packages/module_cameras
   - packages/net_config
   - packages/module_network
+  - packages/dash_update
 

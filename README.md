@@ -5,7 +5,8 @@ Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosy
 Modules :
 
 - **Caméras** : détecter et reconfigurer les caméras **Hikvision** et **Honeywell** sur n'importe quelle plage réseau ;
-- **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis.
+- **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis ;
+- **Mises à jour** : DashTools vérifie les nouvelles versions publiées sur GitHub et s'installe tout seul sous Windows.
 
 ![Découverte](docs/capture-decouverte.png)
 
@@ -21,6 +22,7 @@ packages/dash_core      Shell commun : contrat DashModule, navigation adaptative
 packages/module_cameras Module Caméras (interface Flutter)
 packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / ONVIF
 packages/module_network Module Réseau (interface Flutter)
+packages/dash_update    Mises à jour depuis les GitHub Releases (vérification, bannière, installation Windows)
 packages/net_config     Pur Dart : lecture / écriture IPv4 des cartes (netsh, nmcli, networksetup) + profils
 ```
 
@@ -79,6 +81,20 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 Profils stockés dans `%APPDATA%\DashTools\network_profiles.json` (Windows), `~/Library/Application Support/DashTools/` (macOS), `~/.config/DashTools/` (Linux). Le module est masqué sur Android et iOS, qui ne permettent pas de changer l'IP des cartes.
 
 IPv4 uniquement pour l'instant.
+
+## Mises à jour
+
+Au démarrage (après 3 s), DashTools interroge `api.github.com/repos/desmond8500/dashtools/releases` et compare la plus haute version publiée (hors brouillons et pré-versions) à la sienne (`version` de `apps/dashtools/pubspec.yaml`, fixée au build par le tag). Si elle est plus récente, une bannière propose la mise à jour ; la page **Mises à jour** permet aussi de vérifier à la main et d'afficher les notes de version.
+
+Sous Windows, « Installer » :
+
+1. télécharge `DashTools-X.Y.Z-windows-x64.zip` de la release dans `%TEMP%` ;
+2. écrit un script PowerShell qui attend la fermeture de DashTools, décompresse le zip par-dessus le dossier de `dashtools.exe`, puis relance l'application ;
+3. lance ce script (avec confirmation UAC si le dossier n'est pas modifiable, par exemple dans `Program Files`) et ferme DashTools.
+
+Journal de l'installation : `%TEMP%\dashtools-update.log`. Sur les autres plateformes, la bannière renvoie vers la page de la release.
+
+Publier une version : monter `version:` dans `apps/dashtools/pubspec.yaml`, pousser sur `main`, puis lancer **Actions > Release Windows** avec le tag `vX.Y.Z`. Les applications déjà installées (0.3.0 ou plus) la proposeront d'elles-mêmes.
 
 ## Lancer
 

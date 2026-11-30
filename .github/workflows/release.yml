@@ -72,7 +72,9 @@ jobs:
           body: |
             Build Windows de DashTools ${{ env.TAG }}.
 
-            Décompresser le zip et lancer `dashtools.exe` (Windows 10/11 x64). Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
+            Déjà installé (0.3.0 ou plus) : DashTools propose la mise à jour au démarrage et l'installe tout seul (page « Mises à jour »).
+
+            Première installation : décompresser le zip et lancer `dashtools.exe` (Windows 10/11 x64). Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
 
             Module Caméras : découverte SADP / ONVIF / scan de plage IP et reconfiguration ISAPI / ONVIF des caméras Hikvision et Honeywell.
 
