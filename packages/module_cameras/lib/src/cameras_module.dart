@@ -21,5 +21,8 @@ class CamerasModule extends DashModule {
   IconData get icon => Icons.videocam_outlined;
 
   @override
+  Color get accent => const Color(0xFF8B5CF6);
+
+  @override
   Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller);
 }

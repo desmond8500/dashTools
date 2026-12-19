@@ -13,6 +13,10 @@ abstract class DashModule {
   String get description;
   IconData get icon;
 
+  /// Couleur d'accent du module (tuile de l'accueil, menu). `null` : couleur
+  /// principale du thème.
+  Color? get accent => null;
+
   /// Plateformes où le module est utilisable (toutes par défaut).
   bool get isAvailable => true;
 

@@ -1,4 +1,4 @@
-# DashTools
+# <img src="assets/branding/dashtools-icon-1024.png" width="40" align="top"> DashTools
 
 Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosystème Dash, en Flutter.
 
@@ -8,11 +8,19 @@ Modules :
 - **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis ;
 - **Mises à jour** : DashTools vérifie les nouvelles versions publiées sur GitHub et s'installe tout seul sous Windows.
 
+![Accueil](docs/capture-accueil.png)
+
 ![Découverte](docs/capture-decouverte.png)
 
 ![Fiche caméra](docs/capture-camera.png)
 
 L'interface s'adapte à la taille de la fenêtre : les cartes passent de 1 à 4 colonnes (`ResponsiveGrid` dans `dash_core`), et sur grand écran le panneau de recherche se place à gauche des résultats.
+
+## Icône et design
+
+- Icône source : `assets/branding/dashtools-icon.svg` (déclinée en `.ico` Windows, mipmaps Android, AppIcon iOS / macOS et `packages/dash_core/assets/logo.png` pour l'app).
+- Thème commun dans `dash_core` (`DashTheme`) : bleu `#2563EB`, accents cyan et ambre de l'icône, cartes à bordure fine, coins arrondis ; barre latérale sombre avec le logo sur grand écran, barre du bas sur mobile.
+- Chaque module peut définir sa couleur d'accent (`DashModule.accent`), utilisée pour sa tuile d'accueil et dans le menu.
 
 ## Structure
 

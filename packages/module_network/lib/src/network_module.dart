@@ -23,6 +23,9 @@ class NetworkModule extends DashModule {
   @override
   IconData get icon => Icons.lan_outlined;
 
+  @override
+  Color get accent => const Color(0xFF0891B2);
+
   /// Un mobile ne permet pas de modifier ses cartes réseau.
   @override
   bool get isAvailable => !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);

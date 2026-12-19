@@ -1,6 +1,7 @@
 /// Shell commun DashTools : contrat de module, registre et interface adaptative.
 library;
 
+export 'src/dash_logo.dart';
 export 'src/dash_module.dart';
 export 'src/dash_shell.dart';
 export 'src/dash_theme.dart';

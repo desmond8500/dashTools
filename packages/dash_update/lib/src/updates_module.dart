@@ -23,6 +23,9 @@ class UpdatesModule extends DashModule {
   IconData get icon => Icons.system_update_alt;
 
   @override
+  Color get accent => const Color(0xFFF59E0B);
+
+  @override
   Widget buildPage(BuildContext context) => _UpdatesPage(controller: controller);
 }
 
