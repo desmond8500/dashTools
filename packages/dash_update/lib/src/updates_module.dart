@@ -17,13 +17,22 @@ class UpdatesModule extends DashModule {
   String get title => 'Mises à jour';
 
   @override
-  String get description => 'Version installée, nouvelles versions publiées et installation automatique.';
+  String get description => 'Vérifier et installer les nouvelles versions.';
 
   @override
   IconData get icon => Icons.system_update_alt;
 
   @override
-  Color get accent => const Color(0xFFF59E0B);
+  Color get accent => const Color(0xFF8B5CF6);
+
+  @override
+  String get shortDescription => 'Vérifier et installer les versions.';
+
+  @override
+  String get actionLabel => 'Vérifier les mises à jour';
+
+  @override
+  ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'dash_update');
 
   @override
   Widget buildPage(BuildContext context) => _UpdatesPage(controller: controller);
@@ -46,18 +55,19 @@ class _UpdatesPageState extends State<_UpdatesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      Text('Mises à jour', style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 16),
-      Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: UpdatePanel(controller: widget.controller),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Mises à jour')),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      children: [
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: UpdatePanel(controller: widget.controller),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }

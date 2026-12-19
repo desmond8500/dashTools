@@ -12,6 +12,8 @@ Modules :
 
 ![Découverte](docs/capture-decouverte.png)
 
+![Paramètres avancés](docs/capture-camera-avance.png)
+
 ![Fiche caméra](docs/capture-camera.png)
 
 L'interface s'adapte à la taille de la fenêtre : les cartes passent de 1 à 4 colonnes (`ResponsiveGrid` dans `dash_core`), et sur grand écran le panneau de recherche se place à gauche des résultats.
@@ -21,8 +23,9 @@ L'interface s'adapte à la taille de la fenêtre : les cartes passent de 1 à 4 
 La charte graphique complète (icône, couleurs, typographie, composants, couleurs des modules, accessibilité) est dans **[docs/charte-graphique.md](docs/charte-graphique.md)**.
 
 - Icône : `assets/branding/DashTools.ico`, déclinée pour Windows, Android, iOS, macOS et dans l'app (`DashLogo`).
-- Thème commun dans `dash_core` (`DashTheme`) : vert `#038432`, barre latérale sombre, cartes à bordure fine.
-- Chaque module définit sa couleur d'accent (`DashModule.accent`).
+- Thème commun dans `dash_core` (`DashTheme`) : vert `#038432`, barre latérale bleu nuit, cartes à bordure fine.
+- Chaque module définit son illustration, son bouton d'action et sa couleur d'accent (`DashModule`).
+- Maquettes de référence dans `docs/maquettes/`.
 
 ## Structure
 

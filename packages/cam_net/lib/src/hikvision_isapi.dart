@@ -153,6 +153,14 @@ class HikvisionIsapiClient {
     return s2.rebootRequired ? s2 : s1.rebootRequired ? s1 : s2;
   }
 
+  /// Image instantanée du flux principal (JPEG), `null` si la caméra n'en fournit pas.
+  Future<List<int>?> snapshot({int channel = 101}) async {
+    final r = await http.get('/ISAPI/Streaming/channels/$channel/picture');
+    if (!r.ok) return null;
+    final type = r.headers.contentType?.primaryType;
+    return type == null || type == 'image' ? r.bytes : null;
+  }
+
   Future<IsapiStatus> reboot() => _put('/ISAPI/System/reboot', '');
 
   static String _ipPath(int id) => '/ISAPI/System/Network/interfaces/$id/ipAddress';

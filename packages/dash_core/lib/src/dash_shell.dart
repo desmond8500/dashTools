@@ -5,22 +5,30 @@ import 'dash_module.dart';
 import 'dash_theme.dart';
 import 'responsive_grid.dart';
 
+/// Contenu placé en haut de l'accueil (ex. état du réseau) ; [openModule]
+/// ouvre un module par son id et renvoie `false` s'il n'est pas disponible.
+typedef DashHomeHeaderBuilder = Widget Function(BuildContext context, bool Function(String id)? openModule);
+
 /// Coquille de l'application : accueil + navigation entre modules.
 ///
-/// Écran large (desktop, tablette) : barre latérale sombre avec le logo.
-/// Écran étroit (mobile) : barre de navigation en bas.
+/// Écran large (desktop, tablette) : barre latérale bleu nuit avec le logo et
+/// la version. Écran étroit (mobile) : barre de navigation en bas.
 class DashShell extends StatefulWidget {
-  const DashShell({super.key, required this.title, required this.modules, this.subtitle = 'Boîte à outils Dash'});
+  const DashShell({super.key, required this.title, required this.modules, this.version, this.homeHeader});
 
   final String title;
-  final String subtitle;
   final List<DashModule> modules;
+
+  /// Version affichée en bas de la barre latérale (« v0.5.0 »).
+  final Future<String>? version;
+
+  final DashHomeHeaderBuilder? homeHeader;
 
   @override
   State<DashShell> createState() => _DashShellState();
 }
 
-typedef _Dest = ({IconData icon, String label, Color? accent});
+typedef _Dest = ({IconData icon, String label});
 
 class _DashShellState extends State<DashShell> {
   int _index = 0; // 0 = accueil
@@ -29,17 +37,29 @@ class _DashShellState extends State<DashShell> {
 
   void _go(int i) => setState(() => _index = i);
 
+  bool _open(String id) {
+    final i = _modules.indexWhere((m) => m.id == id);
+    if (i < 0) return false;
+    _go(i + 1);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final modules = _modules;
     final width = MediaQuery.sizeOf(context).width;
     final page = _index == 0
-        ? _Home(title: widget.title, subtitle: widget.subtitle, modules: modules, onOpen: (i) => _go(i + 1))
+        ? _Home(
+            title: widget.title,
+            modules: modules,
+            onOpen: (i) => _go(i + 1),
+            header: widget.homeHeader?.call(context, _open),
+          )
         : KeyedSubtree(key: ValueKey(modules[_index - 1].id), child: modules[_index - 1].buildPage(context));
 
     final List<_Dest> destinations = [
-      (icon: Icons.space_dashboard_outlined, label: 'Accueil', accent: null),
-      for (final m in modules) (icon: m.icon, label: m.title, accent: m.accent),
+      (icon: Icons.home_outlined, label: 'Accueil'),
+      for (final m in modules) (icon: m.icon, label: m.title),
     ];
 
     if (width >= 720) {
@@ -48,7 +68,7 @@ class _DashShellState extends State<DashShell> {
           children: [
             _Sidebar(
               title: widget.title,
-              subtitle: widget.subtitle,
+              version: widget.version,
               compact: width < 1000,
               destinations: destinations,
               selected: _index,
@@ -63,11 +83,7 @@ class _DashShellState extends State<DashShell> {
       body: SafeArea(child: page),
       bottomNavigationBar: destinations.length < 2
           ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: _go,
-              destinations: [for (final d in destinations) NavigationDestination(icon: Icon(d.icon), label: d.label)],
-            ),
+          : _BottomBar(destinations: destinations, selected: _index, onSelect: _go),
     );
   }
 }
@@ -75,7 +91,7 @@ class _DashShellState extends State<DashShell> {
 class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.title,
-    required this.subtitle,
+    required this.version,
     required this.compact,
     required this.destinations,
     required this.selected,
@@ -83,7 +99,7 @@ class _Sidebar extends StatelessWidget {
   });
 
   final String title;
-  final String subtitle;
+  final Future<String>? version;
   final bool compact;
   final List<_Dest> destinations;
   final int selected;
@@ -93,49 +109,45 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Container(
-      width: compact ? 84 : 248,
+      width: compact ? 88 : 240,
       color: DashTheme.sidebar,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(compact ? 0 : 20, 24, compact ? 0 : 16, 28),
+              padding: EdgeInsets.fromLTRB(compact ? 0 : 20, 22, compact ? 0 : 16, 26),
               child: compact
-                  ? const Center(child: DashLogo(size: 40))
+                  ? const Center(child: DashLogo(size: 44))
                   : Row(
                       children: [
-                        const DashLogo(size: 40),
+                        const DashLogo(size: 44),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: text.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-                              ),
-                              Text(subtitle, style: text.bodySmall?.copyWith(color: Colors.white60)),
-                            ],
+                          child: Text(
+                            title,
+                            style: text.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
                           ),
                         ),
                       ],
                     ),
             ),
-            if (!compact)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(
-                  'NAVIGATION',
-                  style: text.labelSmall?.copyWith(
-                    color: Colors.white38,
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.w600,
+            for (final (i, d) in destinations.indexed)
+              _SidebarItem(dest: d, selected: i == selected, compact: compact, onTap: () => onSelect(i)),
+            const Spacer(),
+            if (version != null)
+              FutureBuilder<String>(
+                future: version,
+                builder: (context, snap) => Padding(
+                  padding: EdgeInsets.fromLTRB(compact ? 0 : 24, 8, 0, 20),
+                  child: Text(
+                    snap.data ?? '',
+                    key: const Key('version'),
+                    textAlign: compact ? TextAlign.center : TextAlign.start,
+                    style: text.bodyMedium?.copyWith(color: Colors.white54),
                   ),
                 ),
               ),
-            for (final (i, d) in destinations.indexed)
-              _SidebarItem(dest: d, selected: i == selected, compact: compact, onTap: () => onSelect(i)),
           ],
         ),
       ),
@@ -153,35 +165,29 @@ class _SidebarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = dest.accent ?? DashTheme.greenLight;
-    final fg = selected ? Colors.white : Colors.white70;
+    final fg = selected ? Colors.white : Colors.white.withValues(alpha: 0.82);
     final item = Material(
-      color: selected ? Colors.white.withValues(alpha: 0.10) : Colors.transparent,
+      color: selected ? DashTheme.green : Colors.transparent,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
+        hoverColor: Colors.white.withValues(alpha: 0.06),
         onTap: onTap,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 12, vertical: 11),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 16, vertical: 13),
           child: Row(
             mainAxisAlignment: compact ? MainAxisAlignment.center : MainAxisAlignment.start,
             children: [
-              Icon(dest.icon, color: selected ? accent : fg, size: 22),
+              Icon(dest.icon, color: fg, size: 24),
               if (!compact) ...[
-                const SizedBox(width: 14),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Text(
                     dest.label,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: fg, fontWeight: selected ? FontWeight.w600 : FontWeight.w500),
+                    style: TextStyle(color: fg, fontSize: 16, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
                   ),
                 ),
-                if (selected)
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-                  ),
               ],
             ],
           ),
@@ -189,132 +195,67 @@ class _SidebarItem extends StatelessWidget {
       ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 12, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: compact ? Tooltip(message: dest.label, child: item) : item,
     );
   }
 }
 
-class _Home extends StatelessWidget {
-  const _Home({required this.title, required this.subtitle, required this.modules, required this.onOpen});
+/// Barre du bas (mobile) : onglet actif en pastille verte pleine.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.destinations, required this.selected, required this.onSelect});
 
-  final String title;
-  final String subtitle;
-  final List<DashModule> modules;
-  final void Function(int) onOpen;
+  final List<_Dest> destinations;
+  final int selected;
+  final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    return ListView(
-      padding: EdgeInsets.all(narrow ? 16 : 32),
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(DashTheme.radius + 4),
-          child: ColoredBox(
-            color: DashTheme.green,
-            child: Stack(
-              children: [
-                // Formes décoratives sur le vert de l'icône.
-                Positioned(right: -60, top: -80, child: _Blob(size: 260, color: Colors.white.withValues(alpha: 0.10))),
-                Positioned(right: 120, bottom: -90, child: _Blob(size: 180, color: DashTheme.greenDark)),
-                Positioned(right: 70, top: 26, child: _Blob(size: 14, color: DashTheme.amber)),
-                Padding(
-                  padding: EdgeInsets.all(narrow ? 20 : 28),
-                  child: Row(
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(narrow ? 14 : 20),
-                          boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 16, offset: Offset(0, 6))],
-                        ),
-                        child: DashLogo(size: narrow ? 52 : 72),
-                      ),
-                      SizedBox(width: narrow ? 16 : 24),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: (narrow ? theme.textTheme.headlineSmall : theme.textTheme.headlineMedium)
-                                  ?.copyWith(color: Colors.white),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '$subtitle · ${modules.length} outil${modules.length > 1 ? 's' : ''} disponible${modules.length > 1 ? 's' : ''}',
-                              style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white.withValues(alpha: 0.85)),
-                            ),
-                          ],
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerLowest,
+        border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          child: Row(
+            children: [
+              for (final (i, d) in destinations.indexed)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: Material(
+                      color: i == selected ? DashTheme.green : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => onSelect(i),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(d.icon, color: i == selected ? Colors.white : theme.colorScheme.onSurfaceVariant),
+                              const SizedBox(height: 4),
+                              Text(
+                                d.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: i == selected ? Colors.white : theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: i == selected ? FontWeight.w700 : FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 28),
-        Text('Outils', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(
-          'Choisissez un outil pour commencer.',
-          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: 16),
-        ResponsiveGrid(
-          minColumnWidth: 280,
-          children: [for (final (i, m) in modules.indexed) _ModuleTile(module: m, onTap: () => onOpen(i))],
-        ),
-      ],
-    );
-  }
-}
-
-class _ModuleTile extends StatelessWidget {
-  const _ModuleTile({required this.module, required this.onTap});
-
-  final DashModule module;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = module.accent ?? theme.colorScheme.primary;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(module.icon, color: accent, size: 26),
-                  ),
-                  const Spacer(),
-                  Icon(Icons.arrow_forward, size: 20, color: theme.colorScheme.onSurfaceVariant),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(module.title, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 6),
-              Text(
-                module.description,
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.4),
-              ),
             ],
           ),
         ),
@@ -323,16 +264,176 @@ class _ModuleTile extends StatelessWidget {
   }
 }
 
-class _Blob extends StatelessWidget {
-  const _Blob({required this.size, required this.color});
+class _Home extends StatelessWidget {
+  const _Home({required this.title, required this.modules, required this.onOpen, this.header});
 
-  final double size;
-  final Color color;
+  final String title;
+  final List<DashModule> modules;
+  final void Function(int) onOpen;
+  final Widget? header;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 720;
+    return ListView(
+      padding: EdgeInsets.fromLTRB(narrow ? 16 : 36, narrow ? 24 : 28, narrow ? 16 : 32, 32),
+      children: [
+        if (narrow)
+          Row(
+            children: [
+              const DashLogo(size: 52),
+              const SizedBox(width: 14),
+              Text(title, style: theme.textTheme.displaySmall?.copyWith(fontSize: 32)),
+            ],
+          )
+        else
+          Text('Accueil', style: theme.textTheme.displaySmall?.copyWith(fontSize: 44)),
+        SizedBox(height: narrow ? 20 : 18),
+        if (header != null) ...[header!, SizedBox(height: narrow ? 28 : 34)],
+        Text('Outils', style: theme.textTheme.headlineMedium?.copyWith(fontSize: narrow ? 30 : 34)),
+        const SizedBox(height: 18),
+        if (narrow)
+          for (final (i, m) in modules.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _ModuleRow(module: m, onTap: () => onOpen(i)),
+            )
+        else
+          ResponsiveGrid(
+            minColumnWidth: 300,
+            maxColumns: 3,
+            spacing: 18,
+            children: [for (final (i, m) in modules.indexed) _ModuleCard(module: m, onTap: () => onOpen(i))],
+          ),
+      ],
+    );
+  }
+}
+
+/// Visuel d'un module : son illustration, ou son icône sur fond coloré.
+class _ModuleArt extends StatelessWidget {
+  const _ModuleArt({required this.module});
+
+  final DashModule module;
+
+  @override
+  Widget build(BuildContext context) {
+    final img = module.illustration;
+    if (img != null) return Image(image: img, fit: BoxFit.cover, filterQuality: FilterQuality.medium);
+    final accent = module.accent ?? DashTheme.green;
+    return ColoredBox(
+      color: accent.withValues(alpha: 0.14),
+      child: Center(child: Icon(module.icon, color: accent, size: 56)),
+    );
+  }
+}
+
+/// Carte d'outil (grand écran) : illustration, titre, description, bouton.
+class _ModuleCard extends StatelessWidget {
+  const _ModuleCard({required this.module, required this.onTap});
+
+  final DashModule module;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(aspectRatio: 1.57, child: _ModuleArt(module: module)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(module.title, style: theme.textTheme.headlineSmall?.copyWith(fontSize: 26)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 48,
+                    child: Text(
+                      module.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: onTap,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                      textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, fontSize: 17),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(module.actionLabel, overflow: TextOverflow.ellipsis)),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ligne d'outil (mobile) : vignette, titre, description courte, chevron.
+class _ModuleRow extends StatelessWidget {
+  const _ModuleRow({required this.module, required this.onTap});
+
+  final DashModule module;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(width: 120, height: 92, child: _ModuleArt(module: module)),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(module.title, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      module.shortDescription,
+                      style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: DashTheme.green, size: 30),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

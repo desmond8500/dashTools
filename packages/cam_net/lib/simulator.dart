@@ -94,10 +94,66 @@ class FakeCamera {
       case ('PUT', '/ISAPI/System/reboot'):
         rebooted = true;
         _ok(res);
+      case ('GET', '/ISAPI/Streaming/channels/101/picture'):
+        res.headers.contentType = ContentType('image', 'png');
+        res.add(testPattern());
       default:
         res.statusCode = 404;
     }
     return res.close();
+  }
+
+  /// Mire de barres de couleur (PNG 320 × 180) servie comme aperçu.
+  static List<int> testPattern({int width = 320, int height = 180}) {
+    const bars = [
+      [235, 235, 235],
+      [235, 235, 16],
+      [16, 235, 235],
+      [16, 235, 16],
+      [235, 16, 235],
+      [235, 16, 16],
+      [16, 16, 235],
+    ];
+    final raw = <int>[];
+    for (var y = 0; y < height; y++) {
+      raw.add(0); // filtre « None »
+      for (var x = 0; x < width; x++) {
+        final c = y < height * 3 ~/ 4
+            ? bars[x * bars.length ~/ width]
+            : [16 + (x * 219 ~/ width), 16 + (x * 219 ~/ width), 16 + (x * 219 ~/ width)];
+        raw.addAll(c);
+      }
+    }
+    List<int> u32(int v) => [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255];
+    List<int> chunk(String type, List<int> data) {
+      final td = [...ascii.encode(type), ...data];
+      return [...u32(data.length), ...td, ...u32(_crc32(td))];
+    }
+
+    return [
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+      ...chunk('IHDR', [...u32(width), ...u32(height), 8, 2, 0, 0, 0]),
+      ...chunk('IDAT', zlib.encode(raw)),
+      ...chunk('IEND', const []),
+    ];
+  }
+
+  static int _crc32(List<int> data) {
+    var c = 0xFFFFFFFF;
+    for (final b in data) {
+      c ^= b;
+      for (var k = 0; k < 8; k++) {
+        c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+      }
+    }
+    return c ^ 0xFFFFFFFF;
   }
 
   void _ok(HttpResponse res, {int code = 1, String text = 'OK'}) {

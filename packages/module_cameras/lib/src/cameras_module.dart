@@ -15,13 +15,21 @@ class CamerasModule extends DashModule {
   @override
   String get title => 'Caméras';
   @override
-  String get description =>
-      'Détecter et reconfigurer les caméras Hikvision et Honeywell sur n\'importe quelle plage réseau.';
+  String get description => 'Détecter et configurer les caméras Hikvision et Honeywell.';
   @override
   IconData get icon => Icons.videocam_outlined;
 
   @override
-  Color get accent => const Color(0xFF8B5CF6);
+  Color get accent => const Color(0xFF10B981);
+
+  @override
+  String get shortDescription => 'Détecter et configurer les caméras IP.';
+
+  @override
+  String get actionLabel => 'Rechercher des caméras';
+
+  @override
+  ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'module_cameras');
 
   @override
   Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller);

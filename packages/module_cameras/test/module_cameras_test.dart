@@ -54,4 +54,42 @@ void main() {
     expect(sim.ip, '192.168.1.80');
     await tester.runAsync(sim.close);
   });
+
+  testWidgets('panneau caméra : connexion, aperçu, onglets et enregistrement du nom', (tester) async {
+    HttpOverrides.global = null;
+    final sim = (await tester.runAsync(FakeCamera.start))!;
+    final cam = DiscoveredCamera(
+      ip: '127.0.0.1',
+      httpPort: sim.port,
+      vendor: Vendor.hikvision,
+      protocols: {ManagementProtocol.isapi},
+    );
+    await tester.binding.setSurfaceSize(const Size(700, 1400));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CameraPanel(camera: cam))));
+    await tester.enterText(find.byKey(const Key('panelPassword')), 'Initial123');
+    await tester.tap(find.byKey(const Key('panelConnect')));
+    for (var i = 0; i < 40 && find.text('DIRECT').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(find.text('DIRECT'), findsOneWidget);
+    expect(find.text('Hikvision · DS-2CD2143G2-I'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('panelTab1')));
+    await tester.pump();
+    expect(find.text('Activer le DHCP'), findsOneWidget);
+    expect(find.text('bc:ba:c2:11:22:33'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('panelTab0')));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'Entrée principale');
+    await tester.tap(find.byKey(const Key('panelSave')));
+    for (var i = 0; i < 20 && sim.deviceName != 'Entrée principale'; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(sim.deviceName, 'Entrée principale');
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(sim.close);
+  });
 }

@@ -216,6 +216,16 @@ class CameraConfigurator {
     );
   }
 
+  /// Aperçu de l'image (ISAPI uniquement) ; `null` si indisponible.
+  Future<List<int>?> snapshot() async {
+    if (protocol != ManagementProtocol.isapi) return null;
+    try {
+      return await isapi.snapshot();
+    } on CameraException {
+      return null;
+    }
+  }
+
   /// Retourne `true` si un redémarrage est nécessaire pour appliquer.
   Future<bool> setNetwork(NetworkConfig cfg) async {
     if (protocol == ManagementProtocol.isapi) return (await isapi.setNetwork(cfg)).rebootRequired;

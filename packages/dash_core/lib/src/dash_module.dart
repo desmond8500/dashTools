@@ -17,6 +17,15 @@ abstract class DashModule {
   /// principale du thème.
   Color? get accent => null;
 
+  /// Illustration de la carte d'accueil (`null` : icône sur fond coloré).
+  ImageProvider? get illustration => null;
+
+  /// Libellé du bouton de la carte d'accueil (« Rechercher des caméras »...).
+  String get actionLabel => 'Ouvrir';
+
+  /// Description courte pour l'accueil mobile (par défaut [description]).
+  String get shortDescription => description;
+
   /// Plateformes où le module est utilisable (toutes par défaut).
   bool get isAvailable => true;
 

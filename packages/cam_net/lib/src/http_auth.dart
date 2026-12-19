@@ -7,9 +7,12 @@ import 'package:crypto/crypto.dart';
 
 /// Réponse HTTP simplifiée.
 class CameraResponse {
-  CameraResponse(this.statusCode, this.body, this.headers);
+  CameraResponse(this.statusCode, this.body, this.headers, {List<int>? bytes}) : bytes = bytes ?? utf8.encode(body);
   final int statusCode;
   final String body;
+
+  /// Corps brut (images JPEG des aperçus).
+  final List<int> bytes;
   final HttpHeaders headers;
   bool get ok => statusCode >= 200 && statusCode < 300;
 }
@@ -94,8 +97,8 @@ class CameraHttpClient {
         req.add(bytes);
       }
       final resp = await req.close().timeout(timeout);
-      final text = await resp.transform(utf8.decoder).join().timeout(timeout);
-      return CameraResponse(resp.statusCode, text, resp.headers);
+      final bytes = await resp.fold<List<int>>(<int>[], (a, b) => a..addAll(b)).timeout(timeout);
+      return CameraResponse(resp.statusCode, utf8.decode(bytes, allowMalformed: true), resp.headers, bytes: bytes);
     } on TimeoutException {
       throw CameraException('Délai dépassé vers $uri');
     } on SocketException catch (e) {

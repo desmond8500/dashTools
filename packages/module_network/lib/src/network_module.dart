@@ -18,13 +18,21 @@ class NetworkModule extends DashModule {
   @override
   String get title => 'Réseau';
   @override
-  String get description =>
-      'Modifier l\'adresse IP des cartes réseau du PC, basculer en DHCP et appliquer des profils prédéfinis.';
+  String get description => 'Modifier l\'adresse IP, le DHCP et les profils réseau.';
   @override
   IconData get icon => Icons.lan_outlined;
 
   @override
-  Color get accent => const Color(0xFF0891B2);
+  Color get accent => const Color(0xFF3B82F6);
+
+  @override
+  String get shortDescription => 'Gérer les adresses IP et le DHCP.';
+
+  @override
+  String get actionLabel => 'Gérer le réseau';
+
+  @override
+  ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'module_network');
 
   /// Un mobile ne permet pas de modifier ses cartes réseau.
   @override

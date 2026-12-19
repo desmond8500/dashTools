@@ -15,6 +15,9 @@ class DashToolsApp extends StatelessWidget {
   final bool checkUpdatesOnStart;
 
   /// Ajouter ici les prochains modules.
+  /// Version affichée dans la barre latérale.
+  late final Future<String> version = updates.loadCurrent().then((v) => 'v$v');
+
   late final List<DashModule> modules = [CamerasModule(), NetworkModule(), UpdatesModule(updates)];
 
   @override
@@ -26,7 +29,12 @@ class DashToolsApp extends StatelessWidget {
     home: UpdateBanner(
       controller: updates,
       checkOnStart: checkUpdatesOnStart,
-      child: DashShell(title: 'DashTools', modules: modules),
+      child: DashShell(
+        title: 'DashTools',
+        modules: modules,
+        version: version,
+        homeHeader: (context, open) => NetworkStatusBanner(onConfigure: () => open?.call('network')),
+      ),
     ),
   );
 }
