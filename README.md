@@ -1,4 +1,4 @@
-# <img src="assets/branding/dashtools-icon-1024.png" width="40" align="top"> DashTools
+# <img src="assets/branding/dashtools-icon-256.png" width="40" align="top"> DashTools
 
 Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosystème Dash, en Flutter.
 
@@ -18,9 +18,11 @@ L'interface s'adapte à la taille de la fenêtre : les cartes passent de 1 à 4 
 
 ## Icône et design
 
-- Icône source : `assets/branding/dashtools-icon.svg` (déclinée en `.ico` Windows, mipmaps Android, AppIcon iOS / macOS et `packages/dash_core/assets/logo.png` pour l'app).
-- Thème commun dans `dash_core` (`DashTheme`) : bleu `#2563EB`, accents cyan et ambre de l'icône, cartes à bordure fine, coins arrondis ; barre latérale sombre avec le logo sur grand écran, barre du bas sur mobile.
-- Chaque module peut définir sa couleur d'accent (`DashModule.accent`), utilisée pour sa tuile d'accueil et dans le menu.
+La charte graphique complète (icône, couleurs, typographie, composants, couleurs des modules, accessibilité) est dans **[docs/charte-graphique.md](docs/charte-graphique.md)**.
+
+- Icône : `assets/branding/DashTools.ico`, déclinée pour Windows, Android, iOS, macOS et dans l'app (`DashLogo`).
+- Thème commun dans `dash_core` (`DashTheme`) : vert `#038432`, barre latérale sombre, cartes à bordure fine.
+- Chaque module définit sa couleur d'accent (`DashModule.accent`).
 
 ## Structure
 

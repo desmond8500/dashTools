@@ -2,42 +2,54 @@ import 'package:material_ui/material_ui.dart';
 
 /// Thème commun aux apps Dash (Material 3, palette « DashTools »).
 ///
-/// Bleu franc en couleur principale, cyan et ambre en accents (les couleurs
-/// de l'icône), coins arrondis, cartes à bordure fine plutôt qu'à ombre.
+/// Vert de l'icône en couleur principale, blanc pour le contraste, ambre en
+/// accent ponctuel ; coins arrondis, cartes à bordure fine plutôt qu'à ombre.
+/// Détails : docs/charte-graphique.md.
 class DashTheme {
-  static const seed = Color(0xFF2563EB);
-  static const navy = Color(0xFF0F1B3D);
-  static const cyan = Color(0xFF06B6D4);
+  /// Vert DashTools (fond de l'icône).
+  static const green = Color(0xFF038432);
+
+  /// Vert foncé (ombre de l'icône), survols et dégradés.
+  static const greenDark = Color(0xFF026D28);
+
+  /// Vert clair pour le thème sombre et les accents sur fond foncé.
+  static const greenLight = Color(0xFF4ADE80);
+
+  /// Fond de la barre latérale.
+  static const sidebar = Color(0xFF0B1F14);
+
+  /// Accent ponctuel (pastilles, points d'attention).
   static const amber = Color(0xFFF59E0B);
 
-  /// Fond de l'en-tête de l'accueil (bleu de l'icône).
-  static const brandBlue = Color(0xFF1D4ED8);
+  static const seed = green;
 
   static const radius = 16.0;
 
   static ThemeData light() => _build(
     ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.light).copyWith(
-      primary: seed,
-      secondary: cyan,
+      primary: green,
+      onPrimary: Colors.white,
+      secondary: greenDark,
       tertiary: amber,
-      surface: const Color(0xFFF6F8FC),
+      surface: const Color(0xFFF6F9F7),
       surfaceContainerLowest: Colors.white,
       surfaceContainerLow: Colors.white,
-      surfaceContainer: const Color(0xFFEEF2F9),
-      outlineVariant: const Color(0xFFE2E8F0),
+      surfaceContainer: const Color(0xFFEDF3EF),
+      outlineVariant: const Color(0xFFE1E8E3),
     ),
   );
 
   static ThemeData dark() => _build(
     ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark).copyWith(
-      primary: const Color(0xFF60A5FA),
-      secondary: cyan,
+      primary: greenLight,
+      onPrimary: const Color(0xFF00391A),
+      secondary: greenLight,
       tertiary: amber,
-      surface: const Color(0xFF0B1220),
-      surfaceContainerLowest: const Color(0xFF0E1627),
-      surfaceContainerLow: const Color(0xFF111B2E),
-      surfaceContainer: const Color(0xFF16213A),
-      outlineVariant: const Color(0xFF1F2B45),
+      surface: const Color(0xFF0C130F),
+      surfaceContainerLowest: const Color(0xFF101A14),
+      surfaceContainerLow: const Color(0xFF13201A),
+      surfaceContainer: const Color(0xFF182821),
+      outlineVariant: const Color(0xFF223529),
     ),
   );
 

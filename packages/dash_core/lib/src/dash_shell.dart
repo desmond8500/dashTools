@@ -94,7 +94,7 @@ class _Sidebar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return Container(
       width: compact ? 84 : 248,
-      color: DashTheme.navy,
+      color: DashTheme.sidebar,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,7 +153,7 @@ class _SidebarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = dest.accent ?? DashTheme.cyan;
+    final accent = dest.accent ?? DashTheme.greenLight;
     final fg = selected ? Colors.white : Colors.white70;
     final item = Material(
       color: selected ? Colors.white.withValues(alpha: 0.10) : Colors.transparent,
@@ -213,20 +213,12 @@ class _Home extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(DashTheme.radius + 4),
           child: ColoredBox(
-            color: DashTheme.brandBlue,
+            color: DashTheme.green,
             child: Stack(
               children: [
-                // Formes décoratives reprenant le cyan et l'ambre de l'icône.
-                Positioned(
-                  right: -60,
-                  top: -80,
-                  child: _Blob(size: 260, color: DashTheme.cyan.withValues(alpha: 0.35)),
-                ),
-                Positioned(
-                  right: 120,
-                  bottom: -90,
-                  child: _Blob(size: 180, color: const Color(0xFF1E3A8A).withValues(alpha: 0.6)),
-                ),
+                // Formes décoratives sur le vert de l'icône.
+                Positioned(right: -60, top: -80, child: _Blob(size: 260, color: Colors.white.withValues(alpha: 0.10))),
+                Positioned(right: 120, bottom: -90, child: _Blob(size: 180, color: DashTheme.greenDark)),
                 Positioned(right: 70, top: 26, child: _Blob(size: 14, color: DashTheme.amber)),
                 Padding(
                   padding: EdgeInsets.all(narrow ? 20 : 28),
