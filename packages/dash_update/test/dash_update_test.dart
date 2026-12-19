@@ -96,6 +96,45 @@ void main() {
     expect(script, contains('Start-Process -FilePath \$exe'));
   });
 
+  test('exe portable : choix du fichier et script de remplacement', () {
+    final r = ReleaseInfo.fromJson(
+      release('v0.4.0', assets: ['DashTools-0.4.0-windows-x64.zip', 'DashTools-0.4.0-windows-x64.exe']),
+    )!;
+    expect(r.windowsAsset!.name, 'DashTools-0.4.0-windows-x64.zip');
+    expect(r.windowsPortableAsset!.name, 'DashTools-0.4.0-windows-x64.exe');
+
+    final dossier = WindowsUpdateInstaller(executablePath: r'C:\DashTools\dashtools.exe', portable: false);
+    expect(dossier.assetFor(r)!.name, endsWith('.zip'));
+
+    final portable = WindowsUpdateInstaller(executablePath: r"C:\Users\Jo O'Neil\Bureau\DashTools.exe", portable: true);
+    expect(portable.assetFor(r)!.name, endsWith('.exe'));
+    final script = portable.buildPortableScript(
+      newExe: File(r'C:\Temp\u\DashTools-0.4.0-windows-x64.exe'),
+      appPid: 77,
+      logPath: r'C:\Temp\log.txt',
+    );
+    expect(script, contains('Wait-Process -Id 77'));
+    expect(script, contains(r"$exe = 'C:\Users\Jo O''Neil\Bureau\DashTools.exe'"));
+    expect(script, contains(r"$new = 'C:\Temp\u\DashTools-0.4.0-windows-x64.exe'"));
+    expect(script, contains('Copy-Item -Path \$new -Destination \$exe -Force'));
+    expect(script, isNot(contains('Expand-Archive')));
+
+    // Release sans exe portable : pas de fichier pour une installation portable.
+    final ancienne = ReleaseInfo.fromJson(release('v0.3.0', assets: ['DashTools-0.3.0-windows-x64.zip']))!;
+    expect(portable.assetFor(ancienne), isNull);
+    expect(ancienne.windowsPortableAsset, isNull);
+  });
+
+  test('détection de l\'exe portable par sa taille', () async {
+    final dir = await Directory.systemTemp.createTemp('dash_portable');
+    addTearDown(() => dir.delete(recursive: true));
+    final petit = File('${dir.path}/dashtools.exe')..writeAsBytesSync(List.filled(1024, 0));
+    expect(WindowsUpdateInstaller(executablePath: petit.path).isPortable, isFalse);
+    final gros = File('${dir.path}/DashTools.exe')
+      ..writeAsBytesSync(List.filled(WindowsUpdateInstaller.portableMinSize + 1, 0));
+    expect(WindowsUpdateInstaller(executablePath: gros.path).isPortable, isTrue);
+  });
+
   group('UpdateController', () {
     UpdateController controller({FakeInstaller? installer, required void Function() onExit}) => UpdateController(
       checker: UpdateChecker(

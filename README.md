@@ -86,10 +86,15 @@ IPv4 uniquement pour l'instant.
 
 Au démarrage (après 3 s), DashTools interroge `api.github.com/repos/desmond8500/dashtools/releases` et compare la plus haute version publiée (hors brouillons et pré-versions) à la sienne (`version` de `apps/dashtools/pubspec.yaml`, fixée au build par le tag). Si elle est plus récente, une bannière propose la mise à jour ; la page **Mises à jour** permet aussi de vérifier à la main et d'afficher les notes de version.
 
+Chaque release Windows contient deux formats :
+
+- `DashTools-X.Y.Z-windows-x64.exe` : **exe portable en un seul fichier**, sans installation. Il est produit par [Enigma Virtual Box](https://enigmaprotector.com/en/aboutvb.html), qui emballe `dashtools.exe`, ses DLL et le dossier `data` dans un seul exécutable (servis en mémoire, rien n'est extrait) ;
+- `DashTools-X.Y.Z-windows-x64.zip` : le dossier de build classique. **Le garder dans chaque release** : les versions 0.3.x ne savent mettre à jour qu'avec ce zip.
+
 Sous Windows, « Installer » :
 
-1. télécharge `DashTools-X.Y.Z-windows-x64.zip` de la release dans `%TEMP%` ;
-2. écrit un script PowerShell qui attend la fermeture de DashTools, décompresse le zip par-dessus le dossier de `dashtools.exe`, puis relance l'application ;
+1. télécharge dans `%TEMP%` le fichier du même format que l'installation en cours : l'exe portable si DashTools tourne depuis l'exe portable (repère virtuel `data\dashtools-portable`, ou exe de plus de 4 Mo), sinon le zip ;
+2. écrit un script PowerShell qui attend la fermeture de DashTools, remplace l'exe portable (ou décompresse le zip par-dessus le dossier de `dashtools.exe`), puis relance l'application ;
 3. lance ce script (avec confirmation UAC si le dossier n'est pas modifiable, par exemple dans `Program Files`) et ferme DashTools.
 
 Journal de l'installation : `%TEMP%\dashtools-update.log`. Sur les autres plateformes, la bannière renvoie vers la page de la release.

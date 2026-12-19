@@ -61,10 +61,17 @@ class ReleaseInfo {
   final List<ReleaseAsset> assets;
 
   /// Paquet Windows x64 (`DashTools-X.Y.Z-windows-x64.zip`).
-  ReleaseAsset? get windowsAsset {
+  ///
+  /// Les versions 0.3.x ne cherchent que ce zip : il doit rester dans chaque release.
+  ReleaseAsset? get windowsAsset => _windows('.zip');
+
+  /// Exécutable Windows portable, en un seul fichier (`DashTools-X.Y.Z-windows-x64.exe`).
+  ReleaseAsset? get windowsPortableAsset => _windows('.exe');
+
+  ReleaseAsset? _windows(String ext) {
     for (final a in assets) {
       final n = a.name.toLowerCase();
-      if (n.endsWith('.zip') && n.contains('windows')) return a;
+      if (n.endsWith(ext) && n.contains('windows')) return a;
     }
     return null;
   }

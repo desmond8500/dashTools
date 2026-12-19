@@ -49,6 +49,75 @@ jobs:
         if: matrix.platform == 'windows'
         shell: pwsh
         run: Compress-Archive -Path apps/dashtools/build/windows/x64/runner/Release/* -DestinationPath DashTools-${{ steps.v.outputs.version }}-windows-x64.zip
+      # Exe portable en un seul fichier : Enigma Virtual Box (gratuit) emballe
+      # dashtools.exe, ses DLL et le dossier data dans un seul .exe qui se lance
+      # sans installation (fichiers servis en mémoire, rien n'est extrait).
+      - name: Exe portable (Enigma Virtual Box)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $evbDir = 'C:\evb'
+          $setup = "$env:RUNNER_TEMP\enigmavb.exe"
+          for ($i = 1; $i -le 4; $i++) {
+            try { Invoke-WebRequest -Uri 'https://enigmaprotector.com/assets/files/enigmavb.exe' -OutFile $setup; break }
+            catch { if ($i -eq 4) { throw }; Start-Sleep -Seconds (5 * $i) }
+          }
+          Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$evbDir" -Wait
+          $console = Get-ChildItem -Path $evbDir -Filter 'enigmavbconsole.exe' -Recurse | Select-Object -First 1
+          if (-not $console) { throw 'enigmavbconsole.exe introuvable' }
+
+          $release = (Resolve-Path 'apps/dashtools/build/windows/x64/runner/Release').Path
+          # Repère lu par la mise à jour automatique : « je suis l'exe portable ».
+          $marker = "$env:RUNNER_TEMP\dashtools-portable"
+          Set-Content -Path $marker -Value 'portable' -NoNewline
+          $out = Join-Path (Get-Location) 'DashTools-${{ steps.v.outputs.version }}-windows-x64.exe'
+
+          function Esc($s) { [System.Security.SecurityElement]::Escape($s) }
+          function FileNode($name, $path) {
+            "<File><Type>2</Type><Name>$(Esc $name)</Name><File>$(Esc $path)</File><ActiveX>false</ActiveX><ActiveXInstall>false</ActiveXInstall><Action>0</Action><OverwriteDateTime>false</OverwriteDateTime><OverwriteAttributes>false</OverwriteAttributes><PassCommandLine>false</PassCommandLine></File>"
+          }
+          function DirNode($name, $dir, $extra) {
+            $inner = foreach ($item in Get-ChildItem -LiteralPath $dir) {
+              if ($item.PSIsContainer) { DirNode $item.Name $item.FullName '' }
+              elseif ($item.Name -ne 'dashtools.exe' -or $dir -ne $release) { FileNode $item.Name $item.FullName }
+            }
+            if ($name -eq 'data') { $inner = @($inner) + (FileNode 'dashtools-portable' $marker) }
+            "<File><Type>3</Type><Name>$(Esc $name)</Name><Files>$($inner -join '')</Files></File>"
+          }
+          $tree = DirNode '%DEFAULT FOLDER%' $release ''
+          $evb = @"
+          <?xml encoding="utf-16"?>
+          <>
+            <InputFile>$(Esc "$release\dashtools.exe")</InputFile>
+            <OutputFile>$(Esc $out)</OutputFile>
+            <Files>
+              <Enabled>true</Enabled>
+              <DeleteExtractedOnExit>true</DeleteExtractedOnExit>
+              <CompressFiles>true</CompressFiles>
+              <Files>$tree</Files>
+            </Files>
+            <Registries><Enabled>false</Enabled></Registries>
+            <Packaging><Enabled>false</Enabled></Packaging>
+            <Options>
+              <ShareVirtualSystem>false</ShareVirtualSystem>
+              <MapExecutableWithTemporaryFile>false</MapExecutableWithTemporaryFile>
+              <AllowRunningOfVirtualExeFiles>true</AllowRunningOfVirtualExeFiles>
+            </Options>
+          </>
+          "@
+          $project = "$env:RUNNER_TEMP\dashtools.evb"
+          Set-Content -Path $project -Value $evb -Encoding Unicode
+          & $console.FullName $project
+          if (-not (Test-Path $out)) { throw "L'exe portable n'a pas été produit" }
+          '{0} : {1:N1} Mo' -f (Split-Path $out -Leaf), ((Get-Item $out).Length / 1MB)
+
+          # Test de fumée : l'exe portable démarre et reste ouvert.
+          $p = Start-Process -FilePath $out -PassThru
+          Start-Sleep -Seconds 15
+          if ($p.HasExited) { throw "L'exe portable s'est fermé au démarrage (code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+          Write-Host 'Exe portable OK (démarré 15 s)'
       - uses: actions/upload-artifact@v4
         with:
           name: dashtools-${{ matrix.platform }}
@@ -74,7 +143,11 @@ jobs:
 
             Déjà installé (0.3.0 ou plus) : DashTools propose la mise à jour au démarrage et l'installe tout seul (page « Mises à jour »).
 
-            Première installation : décompresser le zip et lancer `dashtools.exe` (Windows 10/11 x64). Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
+            Deux formats, au choix (Windows 10/11 x64) :
+            - **`DashTools-X.Y.Z-windows-x64.exe`** : version portable en un seul fichier, à lancer directement, sans installation ;
+            - **`DashTools-X.Y.Z-windows-x64.zip`** : à décompresser, puis lancer `dashtools.exe`.
+
+            Chaque format se met à jour tout seul dans le même format. Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
 
             Module Caméras : découverte SADP / ONVIF / scan de plage IP et reconfiguration ISAPI / ONVIF des caméras Hikvision et Honeywell.
 

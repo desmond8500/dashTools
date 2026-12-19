@@ -21,5 +21,20 @@ void main() {
     final r = await Process.run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', check]);
     expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     expect(WindowsUpdateInstaller.encodeCommand('ok'), 'bwBrAA==');
+
+    final portable = File('${dir.path}\\portable.ps1')
+      ..writeAsStringSync(
+        WindowsUpdateInstaller(
+          executablePath: r"C:\Users\Jo O'Neil\DashTools.exe",
+          portable: true,
+        ).buildPortableScript(newExe: File('${dir.path}\\n.exe'), appPid: 1, logPath: '${dir.path}\\log.txt'),
+      );
+    final r2 = await Process.run('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      check.replaceAll(script.path, portable.path),
+    ]);
+    expect(r2.exitCode, 0, reason: '${r2.stdout}${r2.stderr}');
   });
 }
