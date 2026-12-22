@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace DashToolsWeb
 {
@@ -94,6 +95,42 @@ namespace DashToolsWeb
             return install ? AskInstall(u.Host, action, flags) : (bool?)null;
         }
 
+        /// <summary>
+        /// Objet créé par script (<c>new ActiveXObject</c>) : le moteur passe par
+        /// cette question et non par <see cref="Decide"/>.
+        /// </summary>
+        bool AllowScriptedObject(string url, IntPtr context, uint contextSize)
+        {
+            Uri u;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u) || !LocalAddress.IsWeb(u)) return false;
+            if (session.PluginHosts.Contains(u.Host)) return true;
+            if (PluginBlocked != null && !IsMarkedSafe(context, contextSize)) PluginBlocked(u.Host);
+            return false;
+        }
+
+        /// <summary>Vrai pour les composants courants (Microsoft.XMLHTTP...), que Windows accepte déjà.</summary>
+        static bool IsMarkedSafe(IntPtr context, uint contextSize)
+        {
+            // struct CONFIRMSAFETY { CLSID clsid; IUnknown* pUnk; DWORD dwFlags; }
+            if (context == IntPtr.Zero || contextSize < 16 + IntPtr.Size) return true;
+            var unknown = Marshal.ReadIntPtr(context, 16);
+            if (unknown != IntPtr.Zero)
+            {
+                IntPtr safety;
+                var iid = new Guid("CB5BDC81-93C1-11CF-8F20-00805F2CD064"); // IObjectSafety
+                if (Marshal.QueryInterface(unknown, ref iid, out safety) == 0)
+                {
+                    Marshal.Release(safety);
+                    return true;
+                }
+            }
+            var clsid = (Guid)Marshal.PtrToStructure(context, typeof(Guid));
+            const string safeForScripting = "{7DD95801-9882-11CF-9FA9-00AA006C42C4}";
+            using (var k = Registry.ClassesRoot.OpenSubKey(
+                @"CLSID\" + clsid.ToString("B") + @"\Implemented Categories\" + safeForScripting))
+                return k != null;
+        }
+
         bool AskInstall(string host, uint action, uint flags)
         {
             var key = action + " " + host;
@@ -123,6 +160,7 @@ namespace DashToolsWeb
             const int NotSupported = unchecked((int)0x80040100);
             static readonly Guid SecurityManagerId = typeof(IInternetSecurityManager).GUID;
             static readonly Guid DocHostCommands = new Guid("F38BC242-B950-11D1-8918-00C04FC2C836");
+            static readonly Guid ConfirmObjectSafety = new Guid("10200490-FA38-11D0-AC0E-00A0C90FFFC0");
             const uint ShowScriptError = 40;
 
             readonly IeBrowser owner;
@@ -162,7 +200,11 @@ namespace DashToolsWeb
             {
                 policy = IntPtr.Zero;
                 policySize = 0;
-                return DefaultAction;
+                if (key != ConfirmObjectSafety || !owner.AllowScriptedObject(url, context, contextSize)) return DefaultAction;
+                policy = Marshal.AllocCoTaskMem(4); // Libéré par l'appelant.
+                Marshal.WriteInt32(policy, 0);
+                policySize = 4;
+                return Ok;
             }
             int IInternetSecurityManager.SetZoneMapping(uint zone, string pattern, uint flags) { return DefaultAction; }
             int IInternetSecurityManager.GetZoneMappings(uint zone, out IntPtr patterns, uint flags)
