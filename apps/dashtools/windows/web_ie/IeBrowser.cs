@@ -304,9 +304,9 @@ namespace DashToolsWeb
     {
         [DispId(263)]
         void WindowClosing([In] bool isChild, [In, Out] ref bool cancel);
-        [DispId(267)]
+        [DispId(266)]
         void WindowSetWidth([In] int value);
-        [DispId(268)]
+        [DispId(267)]
         void WindowSetHeight([In] int value);
         [DispId(273)]
         void NewWindow3([In, Out, MarshalAs(UnmanagedType.IDispatch)] ref object browser, [In, Out] ref bool cancel,

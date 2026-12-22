@@ -73,6 +73,7 @@ void main() {
     expect(r['main']!['xmlhttp'], 'ok');
     expect(r['main']!['plugin'], 'refus');
     expect(r['popup']!['opener'], 'ok');
+    expect(int.parse(r['popup']!['width']!), closeTo(480, 40));
     expect(agents.first, contains('MSIE 7.0'));
   }, skip: skip);
 
@@ -112,7 +113,9 @@ new Image().src = '/report?' + r;
 const _popup =
     '''
 <html><body>Popup<script type="text/javascript">
-new Image().src = '/report?from=popup&opener=' + (window.opener ? 'ok' : 'absent');
+setTimeout(function () {
+  new Image().src = '/report?from=popup&opener=' + (window.opener ? 'ok' : 'absent') + '&width=' + document.body.offsetWidth;
+}, 1000);
 </script></body></html>''';
 
 const _capture = r'''
