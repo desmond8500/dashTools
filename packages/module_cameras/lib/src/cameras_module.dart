@@ -4,15 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import 'camera_registry.dart';
 import 'discovery_controller.dart';
 import 'discovery_page.dart';
+import 'imou_cloud_page.dart';
 
 class CamerasModule extends DashModule {
-  CamerasModule({DiscoveryController? controller, this.registry}) : controller = controller ?? DiscoveryController();
+  CamerasModule({DiscoveryController? controller, this.registry, this.imouCloud}) : controller = controller ?? DiscoveryController();
 
   /// Conservé entre les changements d'onglet pour garder les résultats.
   final DiscoveryController controller;
 
   /// Enregistrement dans les projets ; boutons masqués si `null`.
   final CameraRegistry? registry;
+
+  /// Compte cloud Imou ; accès au cloud masqué si `null`.
+  final ImouCloudStore? imouCloud;
 
   @override
   String get id => 'cameras';
@@ -36,5 +40,5 @@ class CamerasModule extends DashModule {
   ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'module_cameras');
 
   @override
-  Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller, registry: registry);
+  Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller, registry: registry, imouCloud: imouCloud);
 }

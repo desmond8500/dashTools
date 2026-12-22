@@ -6,6 +6,7 @@ import 'camera_detail_page.dart';
 import 'camera_panel.dart';
 import 'camera_registry.dart';
 import 'discovery_controller.dart';
+import 'imou_cloud_page.dart';
 
 /// Page Caméras : recherche, appareils détectés et détails de la caméra.
 ///
@@ -13,9 +14,10 @@ import 'discovery_controller.dart';
 /// Écran moyen : recherche + liste, la fiche s'ouvre en plein écran.
 /// Mobile : tout en une colonne.
 class DiscoveryPage extends StatefulWidget {
-  const DiscoveryPage({super.key, required this.controller, this.registry});
+  const DiscoveryPage({super.key, required this.controller, this.registry, this.imouCloud});
   final DiscoveryController controller;
   final CameraRegistry? registry;
+  final ImouCloudStore? imouCloud;
 
   @override
   State<DiscoveryPage> createState() => _DiscoveryPageState();
@@ -53,7 +55,21 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     return ListenableBuilder(
       listenable: Listenable.merge([c, widget.registry?.changes]),
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: const Text('Caméras')),
+        appBar: AppBar(
+          title: const Text('Caméras'),
+          actions: [
+            if (widget.imouCloud case final store?)
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: OutlinedButton.icon(
+                  key: const Key('imouCloud'),
+                  onPressed: () => ImouCloudPage.open(context, store),
+                  icon: const Icon(Icons.cloud_outlined),
+                  label: const Text('Cloud Imou'),
+                ),
+              ),
+          ],
+        ),
         body: LayoutBuilder(
           builder: (context, box) {
             final selected = c.cameras.contains(_selected) ? _selected : null;
@@ -76,6 +92,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                                 key: ValueKey(selected),
                                 camera: selected,
                                 registry: widget.registry,
+                                imouCloud: widget.imouCloud,
                                 onChanged: () => setState(() {}),
                                 onMore: () => _openPage(context, selected),
                               ),
@@ -115,7 +132,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   Future<void> _openPage(BuildContext context, DiscoveredCamera cam) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry),
+        builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry, imouCloud: widget.imouCloud),
       ),
     );
     if (mounted) setState(() {}); // nom ou adresse peut-être modifiés

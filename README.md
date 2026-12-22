@@ -75,6 +75,12 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 
 L'aperçu en ONVIF utilise l'image fixe annoncée par la caméra (`GetSnapshotUri`), puis `snapshot.cgi` pour Dahua et Imou.
 
+### Imou sur batterie (cloud)
+
+Ces modèles dorment et n'ont en général ni ONVIF ni accès web. Le bouton **Cloud Imou** (en haut de la page Caméras) passe par l'[Imou Open Platform](https://open.imoulife.com) : liste des caméras du compte, réveil, puis **photo à la demande** (pas de vidéo). Il faut un App ID et un App Secret (« Control board > App Information ») et la région du compte. L'App Secret est chiffré dans le coffre du module Projets.
+
+Rien n'est relevé en boucle : chaque photo réveille la caméra et utilise deux à trois requêtes du quota mensuel. Une image chiffrée par la caméra (réglage d'Imou Life) ne peut pas être lue. Testé sur un cloud simulé uniquement.
+
 ### Nom dans la liste
 
 Chaque ligne affiche le nom de la caméra, sinon le nom sous lequel elle est enregistrée dans un projet (même MAC ou numéro de série), sinon son adresse IP. Les noms d'usine (« IP CAMERA », marque et modèle répétés) sont ignorés. Dahua et Imou annoncent leur nom pendant la recherche ; **Hikvision ne le donne qu'après connexion**.

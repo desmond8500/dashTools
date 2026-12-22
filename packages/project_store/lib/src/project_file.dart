@@ -6,7 +6,7 @@ import 'vault.dart';
 
 /// Contenu du fichier `projects.json`.
 class ProjectData {
-  const ProjectData({this.projects = const [], this.devices = const [], this.vault});
+  const ProjectData({this.projects = const [], this.devices = const [], this.vault, this.imouCloud});
 
   final List<Project> projects;
   final List<SavedDevice> devices;
@@ -14,11 +14,14 @@ class ProjectData {
   /// `null` tant qu'aucun mot de passe maître n'a été choisi.
   final VaultHeader? vault;
 
+  final CloudAccount? imouCloud;
+
   static const version = 1;
 
   Map<String, Object?> toJson() => {
     'version': version,
     'vault': ?vault?.toJson(),
+    'imouCloud': ?imouCloud?.toJson(),
     'projects': [for (final p in projects) p.toJson()],
     'devices': [for (final d in devices) d.toJson()],
   };
@@ -32,6 +35,7 @@ class ProjectData {
     ];
     return ProjectData(
       vault: VaultHeader.fromJson(j['vault']),
+      imouCloud: CloudAccount.fromJson(j['imouCloud']),
       projects: [for (final p in list('projects')) Project.fromJson(p)],
       devices: [for (final d in list('devices')) SavedDevice.fromJson(d)],
     );

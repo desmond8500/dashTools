@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:cam_net/cam_net.dart';
+import 'package:cam_net/simulator.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:module_cameras/module_cameras.dart';
 import 'package:module_projects/module_projects.dart';
 import 'package:project_store/project_store.dart';
 
@@ -36,6 +38,54 @@ void main() {
     await until(t, () => c.loaded);
     return c;
   }
+
+  testWidgets('cloud Imou : compte vérifié, chiffré, puis photo d\'une caméra en veille', (t) async {
+    HttpOverrides.global = null;
+    final cloud = (await t.runAsync(FakeImouCloud.start))!;
+    final c = controller();
+    ImouCloudPage page() => ImouCloudPage(
+      key: UniqueKey(),
+      store: ProjectImouCloudStore(c),
+      deviceId: 'BAT0001',
+      clientFactory: (a) => ImouCloudClient(a, baseUri: cloud.uri, pause: (_) async {}),
+    );
+    await t.binding.setSurfaceSize(const Size(420, 1200));
+    await t.pumpWidget(MaterialApp(home: page()));
+    await until(t, () => seen(find.byKey(const Key('imouSave'))));
+    await t.enterText(find.byKey(const Key('imouAppId')), FakeImouCloud.appId);
+    await t.enterText(find.byKey(const Key('imouAppSecret')), 'faux');
+    await t.tap(find.byKey(const Key('imouSave')));
+    await until(t, () => seen(find.textContaining('App Secret refusé')));
+    expect(file.existsSync(), isFalse);
+
+    await t.enterText(find.byKey(const Key('imouAppSecret')), FakeImouCloud.appSecret);
+    await t.tap(find.byKey(const Key('imouSave')));
+    await until(t, () => seen(find.byKey(const Key('masterNew'))));
+    for (final k in ['masterNew', 'masterConfirm']) {
+      await t.enterText(find.descendant(of: find.byKey(Key(k)), matching: find.byType(TextField)), 'maître-123');
+    }
+    await t.tap(find.byKey(const Key('masterSubmit')));
+    await until(t, () => seen(find.textContaining('photo de')));
+    expect(cloud.calls, contains('setDeviceCameraStatus'));
+    expect(find.text('Jardin · Mobile'), findsOneWidget);
+    expect(file.readAsStringSync(), isNot(contains(FakeImouCloud.appSecret)));
+
+    // Retour sur la page, coffre verrouillé : le mot de passe maître est demandé.
+    c.lock();
+    await t.pumpWidget(MaterialApp(home: page()));
+    await until(t, () => seen(find.byKey(const Key('master'))));
+    await t.enterText(find.descendant(of: find.byKey(const Key('master')), matching: find.byType(TextField)), 'maître-123');
+    await t.tap(find.byKey(const Key('masterSubmit')));
+    await until(t, () => seen(find.textContaining('photo de')));
+
+    await t.tap(find.byKey(const Key('imouMenu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Oublier ce compte'));
+    await until(t, () => c.imouCloud == null && seen(find.byKey(const Key('imouSave'))));
+    c.lock();
+    await t.pumpWidget(const SizedBox());
+    await t.runAsync(cloud.close);
+  });
 
   testWidgets('projet, sous-projet, appareil avec mot de passe chiffré, affichage après verrouillage', (t) async {
     final c = await open(t, const Size(1400, 900));

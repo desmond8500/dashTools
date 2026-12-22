@@ -70,15 +70,22 @@ void main() {
         Project(id: 'p2', name: 'Étage 1', parentId: 'p1'),
       ],
       devices: [device],
+      imouCloud: CloudAccount(
+        appId: 'lc1',
+        region: 'europe',
+        secret: await vault.encrypt('CloudSecret77', CloudAccount.context),
+      ),
     );
     await Future.wait([file.save(const ProjectData()), file.save(data)]);
     final text = await file.file.readAsString();
     expect(text, isNot(contains('TopSecret99')));
+    expect(text, isNot(contains('CloudSecret77')));
     expect(text, isNot(contains('maître-123')));
     final back = await file.load();
     expect(jsonEncode(back.toJson()), jsonEncode(data.toJson()));
     final again = await Vault.unlock(back.vault!, 'maître-123');
     expect(await again.decrypt(back.devices.single.password!, 'd1'), 'TopSecret99');
+    expect(await again.decrypt(back.imouCloud!.secret, CloudAccount.context), 'CloudSecret77');
   });
 
   test('fichier abîmé ou plus récent : erreur, pas de liste vide', () async {

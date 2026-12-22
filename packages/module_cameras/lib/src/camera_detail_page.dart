@@ -4,8 +4,9 @@ import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'camera_panel.dart' show activationHint, imouLoginHint;
+import 'camera_panel.dart' show ImouCloudButton, activationHint, imouLoginHint;
 import 'camera_registry.dart';
+import 'imou_cloud_page.dart';
 import 'ptz_control.dart';
 import 'snapshot_feed.dart';
 
@@ -15,6 +16,7 @@ class CameraDetailPage extends StatefulWidget {
     super.key,
     required this.camera,
     this.registry,
+    this.imouCloud,
     this.username,
     this.password,
     this.protocol,
@@ -23,6 +25,7 @@ class CameraDetailPage extends StatefulWidget {
 
   final DiscoveredCamera camera;
   final CameraRegistry? registry;
+  final ImouCloudStore? imouCloud;
 
   /// Identifiants déjà connus (caméra enregistrée dans un projet).
   final String? username;
@@ -207,6 +210,8 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(activationHint(cam.vendor))),
                     if (cam.vendor == Vendor.imou)
                       const Padding(padding: EdgeInsets.only(bottom: 8), child: Text(imouLoginHint)),
+                    if (widget.imouCloud case final store? when cam.vendor == Vendor.imou)
+                      ImouCloudButton(store: store, camera: cam),
                     SegmentedButton<ManagementProtocol>(
                       showSelectedIcon: false,
                       segments: const [

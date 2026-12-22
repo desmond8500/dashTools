@@ -23,7 +23,7 @@ class DashToolsApp extends StatelessWidget {
   late final Future<String> version = updates.loadCurrent().then((v) => 'v$v');
 
   late final List<DashModule> modules = [
-    CamerasModule(registry: ProjectCameraRegistry(projects)),
+    CamerasModule(registry: ProjectCameraRegistry(projects), imouCloud: ProjectImouCloudStore(projects)),
     ProjectsModule(controller: projects),
     NetworkModule(),
     UpdatesModule(updates),

@@ -5,6 +5,7 @@ import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera_registry.dart';
+import 'imou_cloud_page.dart';
 import 'ptz_control.dart';
 import 'snapshot_feed.dart';
 
@@ -23,13 +24,30 @@ const imouLoginHint =
 
 const imouAsleepHint =
     'Cette Imou ne répond pas sur le réseau local. Les modèles sur batterie se mettent en veille et n\'ont en général '
-    'ni ONVIF ni accès web : leur image se regarde dans l\'application Imou Life.';
+    'ni ONVIF ni accès web : leur image passe par le cloud Imou ou l\'application Imou Life.';
+
+/// Ouvre la photo de [cam] par le cloud.
+class ImouCloudButton extends StatelessWidget {
+  const ImouCloudButton({super.key, required this.store, required this.camera});
+  final ImouCloudStore store;
+  final DiscoveredCamera camera;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: () => ImouCloudPage.open(context, store, deviceId: camera.serialNumber),
+      icon: const Icon(Icons.cloud_outlined),
+      label: const Text('Voir par le cloud Imou'),
+    ),
+  );
+}
 
 /// Colonne « Détails de la caméra » : connexion, aperçu en direct, nom et
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]).
 class CameraPanel extends StatefulWidget {
-  const CameraPanel({super.key, required this.camera, this.onMore, this.onChanged, this.registry, this.configuratorFactory});
+  const CameraPanel({super.key, required this.camera, this.onMore, this.onChanged, this.registry, this.imouCloud, this.configuratorFactory});
 
   final DiscoveredCamera camera;
   final VoidCallback? onMore;
@@ -37,6 +55,7 @@ class CameraPanel extends StatefulWidget {
   /// Infos de la caméra complétées ou modifiées (nom, adresse...).
   final VoidCallback? onChanged;
   final CameraRegistry? registry;
+  final ImouCloudStore? imouCloud;
 
   /// Injectable pour les tests.
   final CameraConfigurator Function(DiscoveredCamera, String user, String pass)? configuratorFactory;
@@ -287,6 +306,8 @@ class _CameraPanelState extends State<CameraPanel> {
                       ),
                   ],
                 ),
+                if (widget.imouCloud case final store? when cam.vendor == Vendor.imou)
+                  ImouCloudButton(store: store, camera: cam),
                 const SizedBox(height: 14),
                 if (!connected) ..._login(context) else ..._form(context),
               ],

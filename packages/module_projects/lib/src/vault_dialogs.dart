@@ -83,7 +83,7 @@ class _MasterDialogState extends State<_MasterDialog> {
       title: 'Mot de passe maître oublié',
       text:
           'Il est impossible de le retrouver. Vous pouvez repartir avec un nouveau mot de passe maître : '
-          'tous les mots de passe enregistrés seront effacés. Les projets, les appareils et leurs '
+          'tous les mots de passe enregistrés et le compte cloud Imou seront effacés. Les projets, les appareils et leurs '
           'caractéristiques sont conservés.',
       action: 'Effacer les mots de passe',
       danger: true,

@@ -66,6 +66,26 @@ class Secret {
       j is Map ? Secret(nonce: j['nonce'] as String, data: j['data'] as String) : null;
 }
 
+/// Compte d'un service cloud (application Imou Open Platform).
+class CloudAccount {
+  const CloudAccount({required this.appId, required this.region, required this.secret});
+
+  /// Contexte de chiffrement de [secret].
+  static const context = 'imou-cloud';
+
+  final String appId;
+  final String region;
+  final Secret secret;
+
+  Map<String, Object?> toJson() => {'appId': appId, 'region': region, 'secret': secret.toJson()};
+
+  static CloudAccount? fromJson(Object? j) {
+    final secret = j is Map ? Secret.fromJson(j['secret']) : null;
+    if (j is! Map || secret == null) return null;
+    return CloudAccount(appId: j['appId'] as String, region: j['region'] as String? ?? '', secret: secret);
+  }
+}
+
 /// Appareil enregistré dans un projet.
 class SavedDevice {
   const SavedDevice({

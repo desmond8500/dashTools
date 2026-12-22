@@ -58,6 +58,7 @@ class ProjectsController extends ChangeNotifier {
 
   List<Project> get projects => _data.projects;
   List<SavedDevice> get devices => _data.devices;
+  CloudAccount? get imouCloud => _data.imouCloud;
 
   Project? project(String? id) => projects.where((p) => p.id == id).firstOrNull;
   SavedDevice? device(String? id) => devices.where((d) => d.id == id).firstOrNull;
@@ -132,7 +133,12 @@ class ProjectsController extends ChangeNotifier {
   // --- Écriture ---
 
   /// Applique [next] et l'écrit ; revient en arrière si l'écriture échoue.
-  Future<void> _commit({List<Project>? projects, List<SavedDevice>? devices, VaultHeader? Function()? vault}) async {
+  Future<void> _commit({
+    List<Project>? projects,
+    List<SavedDevice>? devices,
+    VaultHeader? Function()? vault,
+    CloudAccount? Function()? imouCloud,
+  }) async {
     await load();
     final file = _file;
     if (!loaded || file == null) throw StateError(error ?? 'Projets non chargés');
@@ -141,6 +147,7 @@ class ProjectsController extends ChangeNotifier {
       projects: projects ?? before.projects,
       devices: devices ?? before.devices,
       vault: vault == null ? before.vault : vault(),
+      imouCloud: imouCloud == null ? before.imouCloud : imouCloud(),
     );
     notifyListeners();
     try {
@@ -186,6 +193,8 @@ class ProjectsController extends ChangeNotifier {
     ],
   );
 
+  Future<void> saveImouCloud(CloudAccount? account) => _commit(imouCloud: () => account);
+
   static List<T> _replace<T>(List<T> list, T item, String Function(T) id) {
     final i = list.indexWhere((e) => id(e) == id(item));
     return i < 0 ? [...list, item] : ([...list]..[i] = item);
@@ -214,7 +223,7 @@ class ProjectsController extends ChangeNotifier {
 
   /// Mot de passe maître oublié : efface les mots de passe, garde tout le reste.
   Future<void> resetVault() async {
-    await _commit(devices: [for (final d in devices) d.withPassword(null)], vault: () => null);
+    await _commit(devices: [for (final d in devices) d.withPassword(null)], vault: () => null, imouCloud: () => null);
     lock();
   }
 
@@ -237,7 +246,8 @@ class ProjectsController extends ChangeNotifier {
   }
 
   Future<Secret> encrypt(String password, String deviceId) => _touch().encrypt(password, deviceId);
-  Future<String> decrypt(SavedDevice d) => _touch().decrypt(d.password!, d.id);
+  Future<String> decrypt(SavedDevice d) => decryptSecret(d.password!, d.id);
+  Future<String> decryptSecret(Secret secret, String context) => _touch().decrypt(secret, context);
 
   @override
   void dispose() {

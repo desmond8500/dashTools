@@ -516,3 +516,99 @@ class FakeDahuaCamera {
     res.write('OK\r\n');
   }
 }
+
+/// Cloud Imou simulé : une caméra sur batterie endormie, une double, une hors ligne.
+class FakeImouCloud {
+  FakeImouCloud._(this.server);
+
+  final HttpServer server;
+  static const appId = 'lc0000000000000000';
+  static const appSecret = 'app-secret-simule';
+
+  bool asleep = true;
+
+  /// La liste annonce la caméra en ligne alors qu'elle s'est rendormie.
+  bool staleStatus = false;
+  bool encrypted = false;
+
+  /// Le premier jeton est refusé, comme s'il avait expiré.
+  bool expireFirstToken = false;
+  int _logins = 0;
+  int _downloads = 0;
+  final calls = <String>[];
+
+  Uri get uri => Uri.parse('http://127.0.0.1:${server.port}');
+
+  static Future<FakeImouCloud> start() async {
+    final cloud = FakeImouCloud._(await HttpServer.bind(InternetAddress.loopbackIPv4, 0));
+    cloud.server.listen(cloud._handle);
+    return cloud;
+  }
+
+  Future<void> close() => server.close(force: true);
+
+  Future<void> _handle(HttpRequest req) async {
+    final body = await utf8.decoder.bind(req).join();
+    final res = req.response;
+    if (req.uri.path == '/photo') {
+      // Déposée un peu après la réponse, comme le vrai service.
+      if (_downloads++ == 0) {
+        res.statusCode = 404;
+      } else {
+        res.add(encrypted ? [1, 2, 3, 4, 5, 6] : FakeCamera.testPattern());
+      }
+      return res.close();
+    }
+    final api = req.uri.path.replaceFirst('/openapi/', '');
+    calls.add(api);
+    final json = jsonDecode(body) as Map<String, Object?>;
+    final system = json['system']! as Map<String, Object?>;
+    final params = json['params']! as Map<String, Object?>;
+    void reply(String code, [Object? data]) => res.write(jsonEncode({
+          'result': {'code': code, 'msg': code == '0' ? 'ok' : 'error', 'data': data},
+          'id': json['id'],
+        }));
+    final sign = md5.convert(utf8.encode('time:${system['time']},nonce:${system['nonce']},appSecret:$appSecret'));
+    if (system['appId'] != appId || system['sign'] != '$sign') {
+      reply('SN1001');
+    } else if (api == 'accessToken') {
+      reply('0', {'accessToken': 'At_${++_logins}', 'expireTime': 259200, 'currentDomain': '$uri'});
+    } else if (params['token'] != 'At_$_logins' || (expireFirstToken && _logins == 1)) {
+      reply('TK1002');
+    } else {
+      final id = params['deviceId'];
+      switch (api) {
+        case 'v2/device.detail.page':
+          Map<String, Object?> device(String id, String name, String model, String status, List<String> channels) => {
+                'deviceId': id,
+                'deviceName': name,
+                'deviceModel': model,
+                'deviceStatus': status,
+                'brand': 'imou',
+                'channelList': [
+                  for (final (i, c) in channels.indexed) {'channelId': '$i', 'channelName': c},
+                ],
+              };
+          reply('0', {
+            'deviceList': [
+              device('BAT0001', 'Portail', 'IPC-B46LP', asleep && !staleStatus ? 'sleep' : 'online', ['Portail']),
+              device('DUAL002', 'Jardin', 'IPC-S7XP', 'online', ['Fixe', 'Mobile']),
+              device('OFF0003', 'Garage', 'IPC-C22E', 'offline', []),
+            ],
+          });
+        case 'setDeviceCameraStatus' when params['enableType'] == 'closeDormant' && params['enable'] == true:
+          asleep = false;
+          reply('0');
+        case 'setDeviceSnapEnhanced' when id == 'OFF0003':
+          reply('DV1007');
+        case 'setDeviceSnapEnhanced' when id == 'BAT0001' && asleep:
+          reply('DV1030');
+        case 'setDeviceSnapEnhanced':
+          reply('0', {'url': '$uri/photo?sig=abc'});
+        default:
+          reply('OP1009');
+      }
+    }
+    return res.close();
+  }
+}
