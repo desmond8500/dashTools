@@ -4,7 +4,7 @@ Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosy
 
 Modules :
 
-- **Caméras** : détecter et reconfigurer les caméras **Hikvision** et **Honeywell** sur n'importe quelle plage réseau ;
+- **Caméras** : détecter et reconfigurer les caméras **Hikvision**, **Honeywell**, **Dahua** et **Imou** sur n'importe quelle plage réseau ;
 - **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis ;
 - **Mises à jour** : DashTools vérifie les nouvelles versions publiées sur GitHub et s'installe tout seul sous Windows.
 
@@ -33,7 +33,7 @@ La charte graphique complète (icône, couleurs, typographie, composants, couleu
 apps/dashtools          App Flutter (enregistre les modules dans le shell)
 packages/dash_core      Shell commun : contrat DashModule, navigation adaptative, thème
 packages/module_cameras Module Caméras (interface Flutter)
-packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / ONVIF
+packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / CGI Dahua / ONVIF
 packages/module_network Module Réseau (interface Flutter)
 packages/dash_update    Mises à jour depuis les GitHub Releases (vérification, bannière, installation Windows)
 packages/net_config     Pur Dart : lecture / écriture IPv4 des cartes (netsh, nmcli, networksetup) + profils
@@ -51,23 +51,28 @@ Ajouter un outil : créer `packages/module_xxx` avec une classe qui étend `Dash
 |---|---|---|
 | SADP (UDP 37020, multicast) | Réseau local uniquement | Hikvision et Honeywell OEM, même non activées ou hors de notre sous-réseau |
 | ONVIF WS-Discovery (UDP 3702, multicast) | Réseau local uniquement | Toute caméra ONVIF (Honeywell 30/60 series, etc.) |
-| Scan de plage IP | **N'importe quel réseau routé / VPN** | Hôtes avec ports 80/443/8000/554/8080/8443 ouverts, identifiés par ISAPI (`/ISAPI/System/deviceInfo`), page web, en-tête `Server` et sonde ONVIF unicast |
+| DHDiscover (UDP 37810, multicast et broadcast) | Réseau local uniquement | Dahua et Imou, même non initialisées |
+| Scan de plage IP | **N'importe quel réseau routé / VPN** | Hôtes avec ports 80/443/8000/554/37777/8080/8443 ouverts, identifiés par ISAPI (`/ISAPI/System/deviceInfo`), CGI Dahua (`/cgi-bin/magicBox.cgi`), DHDiscover unicast, page web, en-tête `Server` et sonde ONVIF unicast |
 
-Plages acceptées : `192.168.1.0/24`, `10.0.0.10-10.0.0.50`, `10.0.0.10-50`, `172.16.5.20`, séparées par des virgules (65 536 adresses max). Les résultats des trois méthodes sont fusionnés par adresse MAC, sinon par IP.
+Plages acceptées : `192.168.1.0/24`, `10.0.0.10-10.0.0.50`, `10.0.0.10-50`, `172.16.5.20`, séparées par des virgules (65 536 adresses max). Les résultats de ces méthodes sont fusionnés par adresse MAC, sinon par IP.
 
 ### Reconfiguration
 
-Après connexion (utilisateur / mot de passe), au choix via **ISAPI** (Hikvision et Honeywell OEM Hikvision) ou **ONVIF** :
+Après connexion (utilisateur / mot de passe), au choix via **ISAPI** (Hikvision et Honeywell OEM Hikvision), **CGI Dahua** (Dahua et une partie des Imou) ou **ONVIF** :
 
 - adresse IP, masque, passerelle, DNS, DHCP ;
-- mot de passe (règle Hikvision : 8 à 16 caractères, deux types minimum) ;
+- mot de passe (Hikvision : 8 à 16 caractères ; Dahua et Imou : 8 à 32, sans `' " ; : &` ; deux types minimum) ;
 - nom de l'appareil ;
 - serveur NTP ;
 - redémarrage.
 
 Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken pour ONVIF (avec recalage sur l'horloge de la caméra), certificats auto-signés acceptés.
 
+**Imou** : se connecter avec `admin` et le *code de sécurité* imprimé sur l'étiquette de la caméra. Le protocole est ONVIF s'il est annoncé, sinon CGI, avec repli automatique sur l'autre depuis le panneau de détails.
+
 ### Limites actuelles
+
+- Dahua et Imou n'ont été testées que sur caméras simulées ; certains modèles Imou (sur batterie notamment) n'ont aucune interface locale. L'initialisation d'une caméra neuve se fait avec ConfigTool ou Imou Life.
 
 - L'**activation** d'une caméra Hikvision neuve (mot de passe initial) n'est pas encore faite : elle passe par un échange chiffré spécifique. À faire ensuite.
 - Le multicast ne traverse pas les routeurs : pour un autre sous-réseau, utiliser le scan de plage (la caméra doit déjà avoir une IP joignable).
@@ -128,7 +133,7 @@ flutter run -d windows   # ou macos, linux, android, ios
 cd packages/cam_net && dart run tool/simulator.dart      # ajouter « 4 » sous Linux pour 4 caméras
 ```
 
-Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` (ou `127.0.0.1-4`) puis ouvrir la caméra trouvée.
+Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` (ou `127.0.0.1-4` : la 3e est une Dahua, la 4e une Imou) puis ouvrir la caméra trouvée.
 
 ### Tests
 

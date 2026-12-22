@@ -87,6 +87,8 @@ class CameraHttpClient {
   Future<CameraResponse> _raw(String method, String path,
       {String? body, required String contentType, String? auth}) async {
     final uri = baseUri.resolve(path);
+    // Sans la requête dans les messages d'erreur : elle peut contenir un mot de passe (CGI Dahua).
+    final shown = '${uri.origin}${uri.path}';
     try {
       final req = await _client.openUrl(method, uri).timeout(timeout);
       if (auth != null) req.headers.set(HttpHeaders.authorizationHeader, auth);
@@ -100,13 +102,13 @@ class CameraHttpClient {
       final bytes = await resp.fold<List<int>>(<int>[], (a, b) => a..addAll(b)).timeout(timeout);
       return CameraResponse(resp.statusCode, utf8.decode(bytes, allowMalformed: true), resp.headers, bytes: bytes);
     } on TimeoutException {
-      throw CameraException('Délai dépassé vers $uri');
+      throw CameraException('Délai dépassé vers $shown');
     } on SocketException catch (e) {
-      throw CameraException('Connexion impossible à $uri : ${e.message}');
+      throw CameraException('Connexion impossible à $shown : ${e.message}');
     } on HandshakeException catch (e) {
-      throw CameraException('Erreur TLS avec $uri : ${e.message}');
+      throw CameraException('Erreur TLS avec $shown : ${e.message}');
     } on HttpException catch (e) {
-      throw CameraException('Erreur HTTP avec $uri : ${e.message}');
+      throw CameraException('Erreur HTTP avec $shown : ${e.message}');
     }
   }
 

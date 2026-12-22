@@ -1,4 +1,4 @@
-/// Module DashTools « Caméras » : découverte et reconfiguration Hikvision / Honeywell.
+/// Module DashTools « Caméras » : découverte et reconfiguration Hikvision / Honeywell / Dahua / Imou.
 library;
 
 export 'src/cameras_module.dart';

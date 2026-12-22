@@ -5,6 +5,19 @@ import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Que faire d'une caméra neuve, sans mot de passe.
+String activationHint(Vendor v) =>
+    'Cette caméra n\'est pas activée : activez-la d\'abord avec '
+    '${switch (v) {
+      Vendor.imou => 'l\'application Imou Life',
+      Vendor.dahua => 'ConfigTool',
+      _ => 'SADP',
+    }} ou son interface web.';
+
+const imouLoginHint =
+    'Imou : utilisateur « admin », mot de passe = code de sécurité imprimé sur l\'étiquette de la caméra '
+    '(pas celui du compte Imou Life).';
+
 /// Colonne « Détails de la caméra » : connexion, aperçu en direct, nom et
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]).
@@ -359,10 +372,9 @@ class _CameraPanelState extends State<CameraPanel> {
 
   List<Widget> _login(BuildContext context) => [
     if (cam.activated == false)
-      const Padding(
-        padding: EdgeInsets.only(bottom: 12),
-        child: Text('Cette caméra n\'est pas activée : activez-la d\'abord avec SADP ou son interface web.'),
-      ),
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(activationHint(cam.vendor))),
+    if (cam.vendor == Vendor.imou)
+      const Padding(padding: EdgeInsets.only(bottom: 12), child: Text(imouLoginHint)),
     _row([
       _field('Utilisateur', _user),
       _field('Mot de passe', _pass, key: const Key('panelPassword'), password: true),

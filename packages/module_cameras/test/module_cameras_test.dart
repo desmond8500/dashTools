@@ -11,16 +11,41 @@ void main() {
     expect(passwordIssue('court'), isNotNull);
     expect(passwordIssue('abcdefgh'), isNotNull);
     expect(passwordIssue('abcd1234'), isNull);
+    expect(passwordIssue('abcd1234abcd1234abcd'), isNotNull);
+    expect(passwordIssue('abcd1234abcd1234abcd', vendor: Vendor.dahua), isNull);
+    expect(passwordIssue('abcd&1234', vendor: Vendor.imou), isNotNull);
   });
 
   testWidgets('plage invalide affiche une erreur', (tester) async {
-    final c = DiscoveryController()..useSadp = false..useOnvif = false;
+    final c = DiscoveryController()..useSadp = false..useOnvif = false..useDahua = false;
     c.rangesText = '10.0.0.999';
     await tester.pumpWidget(MaterialApp(home: DiscoveryPage(controller: c)));
     await tester.enterText(find.byKey(const Key('ranges')), '10.0.0.999');
     await tester.tap(find.byKey(const Key('search')));
     await tester.pump();
     expect(find.textContaining('invalide'), findsOneWidget);
+  });
+
+  testWidgets('filtres : les quatre fabricants, cochés par défaut', (tester) async {
+    final c = DiscoveryController();
+    await tester.binding.setSurfaceSize(const Size(500, 1400));
+    await tester.pumpWidget(MaterialApp(home: DiscoveryPage(controller: c)));
+    for (final v in ['Hikvision', 'Honeywell', 'Dahua', 'Imou']) {
+      expect(find.widgetWithText(CheckboxListTile, v), findsOneWidget);
+    }
+    expect(c.vendors, Vendor.brands.toSet());
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Imou'));
+    expect(c.vendors, isNot(contains(Vendor.imou)));
+  });
+
+  testWidgets('fiche Imou en fenêtre étroite : aide au mot de passe et protocoles', (tester) async {
+    final cam = DiscoveredCamera(ip: '10.0.0.5', vendor: Vendor.imou, activated: false);
+    await tester.binding.setSurfaceSize(const Size(360, 1400));
+    await tester.pumpWidget(MaterialApp(home: CameraDetailPage(camera: cam)));
+    expect(find.textContaining('code de sécurité'), findsOneWidget);
+    expect(find.textContaining('Imou Life ou'), findsOneWidget);
+    expect(find.text('CGI Dahua'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('connexion ISAPI et changement d\'IP sur caméra simulée', (tester) async {

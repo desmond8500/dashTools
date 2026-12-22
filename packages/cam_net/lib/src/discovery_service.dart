@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dahua_cgi.dart';
+import 'dahua_discovery.dart';
 import 'hikvision_isapi.dart';
 import 'http_auth.dart';
 import 'ip_range.dart';
@@ -14,14 +16,18 @@ class DiscoveryOptions {
   const DiscoveryOptions({
     this.useSadp = true,
     this.useOnvifMulticast = true,
+    this.useDahua = true,
     this.ranges = const [],
-    this.vendors = const {Vendor.hikvision, Vendor.honeywell},
+    this.vendors = const {Vendor.hikvision, Vendor.honeywell, Vendor.dahua, Vendor.imou},
     this.showOtherOnvif = true,
     this.multicastTimeout = const Duration(seconds: 3),
   });
 
   final bool useSadp;
   final bool useOnvifMulticast;
+
+  /// Recherche DHDiscover (Dahua et Imou) sur le réseau local.
+  final bool useDahua;
 
   /// Plages à scanner en unicast ; vide = pas de scan.
   final List<IpRange> ranges;
@@ -41,14 +47,15 @@ class DiscoverySnapshot {
   final List<String> errors;
 }
 
-/// Lance en parallèle SADP, WS-Discovery et le scan de plages, et fusionne
+/// Lance en parallèle SADP, WS-Discovery, DHDiscover et le scan de plages, et fusionne
 /// les résultats (par MAC, sinon par IP).
 class DiscoveryService {
   /// Les sources peuvent être injectées (tests) ; sinon créées avec les options.
-  DiscoveryService({this.sadp, this.ws, this.scanner});
+  DiscoveryService({this.sadp, this.ws, this.dahua, this.scanner});
 
   final SadpDiscovery? sadp;
   final WsDiscovery? ws;
+  final DahuaDiscovery? dahua;
   final RangeScanner? scanner;
   RangeScanner? _activeScanner;
   final _subs = <StreamSubscription<Object?>>[];
@@ -119,6 +126,9 @@ class DiscoveryService {
         if (opt.useOnvifMulticast) {
           track((ws ?? WsDiscovery(timeout: opt.multicastTimeout)).discover(), add, 'ONVIF');
         }
+        if (opt.useDahua) {
+          track((dahua ?? DahuaDiscovery(timeout: opt.multicastTimeout)).discover(), add, 'Dahua');
+        }
         if (opt.ranges.isNotEmpty) {
           final scanner = _activeScanner = this.scanner ?? RangeScanner();
           track(scanner.scan(opt.ranges), (ScanEvent e) {
@@ -150,24 +160,41 @@ int ipToIntSafe(String ip) {
   }
 }
 
-/// Façade de configuration : choisit ISAPI (Hikvision et OEM) ou ONVIF.
+/// Façade de configuration : ISAPI (Hikvision et OEM), CGI (Dahua) ou ONVIF.
 class CameraConfigurator {
+  /// Sans [protocol], il est choisi selon la caméra (voir [defaultProtocol]).
   CameraConfigurator(this.camera, {required this.username, required this.password, ManagementProtocol? protocol})
-      : protocol = protocol ??
-            (camera.protocols.contains(ManagementProtocol.isapi) ||
-                    (camera.vendor == Vendor.hikvision && !camera.protocols.contains(ManagementProtocol.onvif))
-                ? ManagementProtocol.isapi
-                : ManagementProtocol.onvif);
+      : _protocol = protocol ?? defaultProtocol(camera),
+        _automatic = protocol == null;
 
   final DiscoveredCamera camera;
   final String username;
   final String password;
-  final ManagementProtocol protocol;
+  final bool _automatic;
+  ManagementProtocol _protocol;
+
+  ManagementProtocol get protocol => _protocol;
+
+  static ManagementProtocol defaultProtocol(DiscoveredCamera camera) {
+    final p = camera.protocols;
+    final onvif = p.contains(ManagementProtocol.onvif);
+    if (p.contains(ManagementProtocol.isapi) || (camera.vendor == Vendor.hikvision && !onvif)) {
+      return ManagementProtocol.isapi;
+    }
+    // Imou : API CGI partielle selon les modèles, ONVIF d'abord s'il est annoncé.
+    if (camera.vendor == Vendor.imou && onvif) return ManagementProtocol.onvif;
+    if (p.contains(ManagementProtocol.dahuaCgi) || camera.vendor.isDahuaFamily) return ManagementProtocol.dahuaCgi;
+    return ManagementProtocol.onvif;
+  }
 
   HikvisionIsapiClient? _isapi;
+  DahuaCgiClient? _dahua;
   OnvifClient? _onvif;
 
   HikvisionIsapiClient get isapi => _isapi ??= HikvisionIsapiClient.connect(camera.baseUri,
+      username: username, password: password);
+
+  DahuaCgiClient get dahua => _dahua ??= DahuaCgiClient.connect(camera.baseUri,
       username: username, password: password);
 
   OnvifClient get onvif => _onvif ??= OnvifClient(
@@ -179,48 +206,94 @@ class CameraConfigurator {
 
   void close() {
     _isapi?.close();
+    _dahua?.close();
     _onvif?.close();
   }
 
   /// Vérifie les identifiants et complète les infos de [camera].
   Future<void> refreshInfo() async {
-    if (protocol == ManagementProtocol.isapi) {
-      final i = await isapi.deviceInfo();
-      camera
-        ..model = i.model ?? camera.model
-        ..serialNumber = i.serialNumber ?? camera.serialNumber
-        ..mac = i.macAddress ?? camera.mac
-        ..firmware = i.firmwareVersion ?? camera.firmware
-        ..name = i.deviceName ?? camera.name;
-      if (camera.vendor == Vendor.unknown) camera.vendor = i.vendor;
-    } else {
-      final i = await onvif.deviceInfo();
-      camera
-        ..model = i.model ?? camera.model
-        ..serialNumber = i.serialNumber ?? camera.serialNumber
-        ..firmware = i.firmwareVersion ?? camera.firmware;
-      if (camera.vendor == Vendor.unknown || camera.vendor == Vendor.onvifGeneric) camera.vendor = i.vendor;
+    try {
+      await _refreshInfo();
+    } on CameraException catch (e) {
+      // Dahua / Imou : si l'interface choisie est absente, essayer l'autre. Jamais après un refus
+      // d'identifiants : ces caméras verrouillent le compte après quelques échecs.
+      if (!_automatic || !camera.vendor.isDahuaFamily || e.isAuthError) rethrow;
+      final first = _protocol;
+      _protocol = first == ManagementProtocol.onvif ? ManagementProtocol.dahuaCgi : ManagementProtocol.onvif;
+      try {
+        await _refreshInfo();
+      } on CameraException catch (second) {
+        _protocol = first;
+        if (second.isAuthError) rethrow;
+        throw e;
+      }
+    }
+  }
+
+  Future<void> _refreshInfo() async {
+    switch (_protocol) {
+      case ManagementProtocol.isapi:
+        final i = await isapi.deviceInfo();
+        camera
+          ..model = i.model ?? camera.model
+          ..serialNumber = i.serialNumber ?? camera.serialNumber
+          ..mac = i.macAddress ?? camera.mac
+          ..firmware = i.firmwareVersion ?? camera.firmware
+          ..name = i.deviceName ?? camera.name;
+        if (camera.vendor == Vendor.unknown) camera.vendor = i.vendor;
+      case ManagementProtocol.dahuaCgi:
+        final i = await dahua.deviceInfo();
+        camera
+          ..model = i.model ?? camera.model
+          ..serialNumber = i.serialNumber ?? camera.serialNumber
+          ..mac = i.mac ?? camera.mac
+          ..firmware = i.firmwareVersion ?? camera.firmware
+          ..name = i.name ?? camera.name;
+        _refineVendor(i.vendor);
+      case ManagementProtocol.onvif:
+        final i = await onvif.deviceInfo();
+        camera
+          ..model = i.model ?? camera.model
+          ..serialNumber = i.serialNumber ?? camera.serialNumber
+          ..firmware = i.firmwareVersion ?? camera.firmware;
+        _refineVendor(i.vendor);
+    }
+  }
+
+  void _refineVendor(Vendor v) {
+    if (camera.vendor == Vendor.unknown ||
+        camera.vendor == Vendor.onvifGeneric ||
+        (camera.vendor == Vendor.dahua && v == Vendor.imou)) {
+      camera.vendor = v;
     }
   }
 
   Future<NetworkConfig> getNetwork() async {
-    if (protocol == ManagementProtocol.isapi) return isapi.getNetwork();
-    final ifaces = await onvif.networkInterfaces();
-    if (ifaces.isEmpty) throw CameraException('Aucune interface réseau');
-    final i = ifaces.first;
-    return NetworkConfig(
-      ip: i.ip ?? camera.ip,
-      subnetMask: NetworkConfig.prefixToMask(i.prefixLength ?? 24),
-      gateway: await onvif.defaultGateway(),
-      dhcp: i.dhcp,
-    );
+    switch (_protocol) {
+      case ManagementProtocol.isapi:
+        return isapi.getNetwork();
+      case ManagementProtocol.dahuaCgi:
+        return dahua.getNetwork();
+      case ManagementProtocol.onvif:
+        final ifaces = await onvif.networkInterfaces();
+        if (ifaces.isEmpty) throw CameraException('Aucune interface réseau');
+        final i = ifaces.first;
+        return NetworkConfig(
+          ip: i.ip ?? camera.ip,
+          subnetMask: NetworkConfig.prefixToMask(i.prefixLength ?? 24),
+          gateway: await onvif.defaultGateway(),
+          dhcp: i.dhcp,
+        );
+    }
   }
 
-  /// Aperçu de l'image (ISAPI uniquement) ; `null` si indisponible.
+  /// Aperçu de l'image (ISAPI et CGI Dahua) ; `null` si indisponible.
   Future<List<int>?> snapshot() async {
-    if (protocol != ManagementProtocol.isapi) return null;
     try {
-      return await isapi.snapshot();
+      if (_protocol == ManagementProtocol.isapi) return await isapi.snapshot();
+      // En ONVIF aussi : la plupart des Imou servent `snapshot.cgi` avec le même compte.
+      if (_protocol == ManagementProtocol.dahuaCgi || camera.vendor.isDahuaFamily) return await dahua.snapshot();
+      return null;
     } on CameraException {
       return null;
     }
@@ -228,39 +301,40 @@ class CameraConfigurator {
 
   /// Retourne `true` si un redémarrage est nécessaire pour appliquer.
   Future<bool> setNetwork(NetworkConfig cfg) async {
-    if (protocol == ManagementProtocol.isapi) return (await isapi.setNetwork(cfg)).rebootRequired;
-    return onvif.setNetwork(cfg);
-  }
-
-  Future<void> changePassword(String newPassword, {String? user}) async {
-    if (protocol == ManagementProtocol.isapi) {
-      await isapi.changePassword(newPassword: newPassword, currentPassword: password, userName: user ?? username);
-    } else {
-      await onvif.setUserPassword(user ?? username, newPassword);
+    switch (_protocol) {
+      case ManagementProtocol.isapi:
+        return (await isapi.setNetwork(cfg)).rebootRequired;
+      case ManagementProtocol.dahuaCgi:
+        await dahua.setNetwork(cfg);
+        return false;
+      case ManagementProtocol.onvif:
+        return onvif.setNetwork(cfg);
     }
   }
 
-  Future<void> setName(String name) async {
-    if (protocol == ManagementProtocol.isapi) {
-      await isapi.setDeviceName(name);
-    } else {
-      await onvif.setHostname(name);
-    }
-  }
+  Future<void> changePassword(String newPassword, {String? user}) => switch (_protocol) {
+        ManagementProtocol.isapi =>
+          isapi.changePassword(newPassword: newPassword, currentPassword: password, userName: user ?? username),
+        ManagementProtocol.dahuaCgi =>
+          dahua.changePassword(newPassword: newPassword, currentPassword: password, userName: user ?? username),
+        ManagementProtocol.onvif => onvif.setUserPassword(user ?? username, newPassword),
+      };
 
-  Future<void> setNtp(String server) async {
-    if (protocol == ManagementProtocol.isapi) {
-      await isapi.setNtp(NtpConfig(server: server));
-    } else {
-      await onvif.setNtp(server);
-    }
-  }
+  Future<void> setName(String name) => switch (_protocol) {
+        ManagementProtocol.isapi => isapi.setDeviceName(name),
+        ManagementProtocol.dahuaCgi => dahua.setDeviceName(name),
+        ManagementProtocol.onvif => onvif.setHostname(name),
+      };
 
-  Future<void> reboot() async {
-    if (protocol == ManagementProtocol.isapi) {
-      await isapi.reboot();
-    } else {
-      await onvif.reboot();
-    }
-  }
+  Future<void> setNtp(String server) => switch (_protocol) {
+        ManagementProtocol.isapi => isapi.setNtp(NtpConfig(server: server)),
+        ManagementProtocol.dahuaCgi => dahua.setNtp(NtpConfig(server: server)),
+        ManagementProtocol.onvif => onvif.setNtp(server),
+      };
+
+  Future<void> reboot() => switch (_protocol) {
+        ManagementProtocol.isapi => isapi.reboot(),
+        ManagementProtocol.dahuaCgi => dahua.reboot(),
+        ManagementProtocol.onvif => onvif.reboot(),
+      };
 }

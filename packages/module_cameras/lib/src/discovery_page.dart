@@ -153,9 +153,10 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       check('Scan de plage', c.useScan, (v) => c.update((c) => c.useScan = v)),
       check('SADP (réseau local)', c.useSadp, (v) => c.update((c) => c.useSadp = v)),
       check('ONVIF (réseau local)', c.useOnvif, (v) => c.update((c) => c.useOnvif = v)),
+      check('Dahua / Imou (local)', c.useDahua, (v) => c.update((c) => c.useDahua = v)),
       const SizedBox(height: 12),
       Text('Fabricants', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-      for (final v in [Vendor.hikvision, Vendor.honeywell])
+      for (final v in Vendor.brands)
         check(
           v.label,
           c.vendors.contains(v),

@@ -149,6 +149,6 @@ jobs:
 
             Chaque format se met à jour tout seul dans le même format. Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
 
-            Module Caméras : découverte SADP / ONVIF / scan de plage IP et reconfiguration ISAPI / ONVIF des caméras Hikvision et Honeywell.
+            Module Caméras : découverte SADP / ONVIF / DHDiscover / scan de plage IP et reconfiguration ISAPI / CGI Dahua / ONVIF des caméras Hikvision, Honeywell, Dahua et Imou.
 
             Module Réseau : IP / masque / passerelle / DNS des cartes réseau du PC, bascule DHCP ou statique, profils prédéfinis. Les modifications demandent une confirmation administrateur (UAC), ou lancez DashTools en administrateur.

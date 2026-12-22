@@ -1,7 +1,7 @@
 name: dashtools
 description: "DashTools : boîte à outils multifonction (desktop + mobile) de l'écosystème Dash."
 publish_to: 'none'
-version: 0.5.0+6
+version: 0.6.0+7
 resolution: workspace
 
 environment:

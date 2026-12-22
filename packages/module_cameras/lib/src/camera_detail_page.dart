@@ -2,6 +2,8 @@ import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'camera_panel.dart' show activationHint, imouLoginHint;
+
 /// Connexion à une caméra et reconfiguration.
 class CameraDetailPage extends StatefulWidget {
   const CameraDetailPage({super.key, required this.camera, this.configuratorFactory});
@@ -138,16 +140,14 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                   _infoCard(context),
                   _section(context, 'Connexion', [
                     if (cam.activated == false)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Cette caméra n\'est pas activée : activez-la d\'abord avec SADP ou son interface web '
-                          '(l\'activation sera ajoutée dans une prochaine version).',
-                        ),
-                      ),
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(activationHint(cam.vendor))),
+                    if (cam.vendor == Vendor.imou)
+                      const Padding(padding: EdgeInsets.only(bottom: 8), child: Text(imouLoginHint)),
                     SegmentedButton<ManagementProtocol>(
+                      showSelectedIcon: false,
                       segments: const [
-                        ButtonSegment(value: ManagementProtocol.isapi, label: Text('ISAPI (Hikvision)')),
+                        ButtonSegment(value: ManagementProtocol.isapi, label: Text('ISAPI')),
+                        ButtonSegment(value: ManagementProtocol.dahuaCgi, label: Text('CGI Dahua')),
                         ButtonSegment(value: ManagementProtocol.onvif, label: Text('ONVIF')),
                       ],
                       selected: {_protocol},
@@ -320,14 +320,15 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
       _field(_newPass, 'Nouveau mot de passe', obscure: true),
       _field(_newPass2, 'Confirmer', obscure: true),
       Text(
-        '8 à 16 caractères, au moins deux types parmi : chiffres, minuscules, majuscules, symboles.',
+        '8 à ${cam.vendor.isDahuaFamily ? 32 : 16} caractères, au moins deux types parmi : chiffres, minuscules, majuscules, symboles'
+        '${cam.vendor.isDahuaFamily ? ' (sauf \' " ; : &)' : ''}.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       const SizedBox(height: 8),
       _apply(() async {
         final p = _newPass.text;
         if (p != _newPass2.text) return _snack('Les mots de passe ne correspondent pas', error: true);
-        final err = passwordIssue(p);
+        final err = passwordIssue(p, vendor: cam.vendor);
         if (err != null) return _snack(err, error: true);
         await _run('Mot de passe', (c) async {
           await c.changePassword(p);
@@ -382,9 +383,11 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
   );
 }
 
-/// Règle de complexité Hikvision ; `null` si le mot de passe est acceptable.
-String? passwordIssue(String p) {
-  if (p.length < 8 || p.length > 16) return 'Le mot de passe doit faire 8 à 16 caractères';
+/// Règle de complexité du fabricant ; `null` si le mot de passe est acceptable.
+String? passwordIssue(String p, {Vendor vendor = Vendor.hikvision}) {
+  final max = vendor.isDahuaFamily ? 32 : 16;
+  if (p.length < 8 || p.length > max) return 'Le mot de passe doit faire 8 à $max caractères';
+  if (vendor.isDahuaFamily && p.contains(RegExp('[\'";:&]'))) return 'Caractères interdits : \' " ; : &';
   final kinds = [
     RegExp(r'\d'),
     RegExp('[a-z]'),

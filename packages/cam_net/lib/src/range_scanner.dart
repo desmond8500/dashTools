@@ -33,8 +33,8 @@ class RangeScanner {
     this.includeUnknown = false,
   }) : fingerprinter = fingerprinter ?? Fingerprinter();
 
-  /// HTTP, HTTPS, SDK Hikvision, RTSP et ports web alternatifs.
-  static const defaultPorts = [80, 443, 8000, 554, 8080, 8443];
+  /// HTTP, HTTPS, SDK Hikvision, RTSP, SDK Dahua et ports web alternatifs.
+  static const defaultPorts = [80, 443, 8000, 554, 37777, 8080, 8443];
 
   final List<int> ports;
   final int concurrency;

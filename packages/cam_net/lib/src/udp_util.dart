@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 /// Envoie [payload] vers [targets] puis collecte les réponses pendant [timeout].
 ///
@@ -12,9 +13,25 @@ Stream<(InternetAddress, String)> udpProbe({
   required Duration timeout,
   InternetAddress? multicastGroup,
   int bindPort = 0,
+}) =>
+    udpProbeBytes(
+      payload: utf8.encode(payload),
+      targets: targets,
+      timeout: timeout,
+      multicastGroup: multicastGroup,
+      bindPort: bindPort,
+    ).map((r) => (r.$1, utf8.decode(r.$2, allowMalformed: true)));
+
+/// Variante binaire de [udpProbe].
+Stream<(InternetAddress, Uint8List)> udpProbeBytes({
+  required List<int> payload,
+  required List<(InternetAddress, int)> targets,
+  required Duration timeout,
+  InternetAddress? multicastGroup,
+  int bindPort = 0,
   int repeat = 2,
 }) {
-  late StreamController<(InternetAddress, String)> controller;
+  late StreamController<(InternetAddress, Uint8List)> controller;
   RawDatagramSocket? socket;
   Timer? timer;
 
@@ -47,15 +64,13 @@ Stream<(InternetAddress, String)> udpProbe({
       if (event != RawSocketEvent.read) return;
       final dg = s.receive();
       if (dg == null) return;
-      final text = utf8.decode(dg.data, allowMalformed: true);
-      if (text == payload) return; // notre propre sonde, renvoyée par le multicast loopback
-      if (!controller.isClosed) controller.add((dg.address, text));
+      if (_sameBytes(dg.data, payload)) return; // notre propre sonde, renvoyée par le multicast loopback
+      if (!controller.isClosed) controller.add((dg.address, dg.data));
     });
-    final bytes = utf8.encode(payload);
     for (var i = 0; i < repeat; i++) {
       for (final (addr, port) in targets) {
         try {
-          s.send(bytes, addr, port);
+          s.send(payload, addr, port);
         } on Object {
           // Destination injoignable : on ignore.
         }
@@ -67,6 +82,14 @@ Stream<(InternetAddress, String)> udpProbe({
 
   controller = StreamController(onListen: start, onCancel: close);
   return controller.stream;
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 Future<RawDatagramSocket> _bind(int port) async {

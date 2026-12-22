@@ -126,7 +126,7 @@ void main() {
         sadp: SadpDiscovery(timeout: const Duration(seconds: 1), targets: [(InternetAddress.loopbackIPv4, sadp.port)], bindPort: 0),
         ws: WsDiscovery(timeout: const Duration(seconds: 1), targets: [(InternetAddress.loopbackIPv4, ws.port)]),
       );
-      final last = await service.run(const DiscoveryOptions()).last;
+      final last = await service.run(const DiscoveryOptions(useDahua: false)).last;
       sadp.close();
       ws.close();
       expect(last.running, isFalse);

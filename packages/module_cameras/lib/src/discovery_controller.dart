@@ -13,9 +13,10 @@ class DiscoveryController extends ChangeNotifier {
   String rangesText = '';
   bool useSadp = true;
   bool useOnvif = true;
+  bool useDahua = true;
   bool useScan = true;
   bool showOther = false;
-  Set<Vendor> vendors = {Vendor.hikvision, Vendor.honeywell};
+  Set<Vendor> vendors = Vendor.brands.toSet();
 
   List<DiscoveredCamera> cameras = const [];
   ScanProgress? progress;
@@ -56,7 +57,7 @@ class DiscoveryController extends ChangeNotifier {
         return;
       }
     }
-    if (!useSadp && !useOnvif && ranges.isEmpty) {
+    if (!useSadp && !useOnvif && !useDahua && ranges.isEmpty) {
       error = 'Activez au moins une méthode de recherche';
       notifyListeners();
       return;
@@ -72,6 +73,7 @@ class DiscoveryController extends ChangeNotifier {
           DiscoveryOptions(
             useSadp: useSadp,
             useOnvifMulticast: useOnvif,
+            useDahua: useDahua,
             ranges: ranges,
             vendors: vendors,
             showOtherOnvif: showOther,

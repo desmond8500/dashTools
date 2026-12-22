@@ -2,28 +2,38 @@
 enum Vendor {
   hikvision('Hikvision'),
   honeywell('Honeywell'),
+  dahua('Dahua'),
+  imou('Imou'),
   onvifGeneric('ONVIF (autre)'),
   unknown('Inconnu');
 
   const Vendor(this.label);
   final String label;
 
+  /// Marques proposées dans les filtres de recherche.
+  static const brands = [hikvision, honeywell, dahua, imou];
+
+  /// Imou est la marque grand public de Dahua : mêmes protocoles.
+  bool get isDahuaFamily => this == dahua || this == imou;
+
   /// Déduit la marque d'un texte libre (fabricant, modèle, realm HTTP...).
   static Vendor fromText(String? text) {
     if (text == null || text.isEmpty) return Vendor.unknown;
     final t = text.toLowerCase();
+    // Noms explicites d'abord : ils priment sur les modèles, dont les préfixes se recoupent.
+    if (t.contains('honeywell')) return Vendor.honeywell;
+    if (RegExp(r'\b(imou|lechange)').hasMatch(t)) return Vendor.imou;
+    if (RegExp(r'hikvision|hikweb|app-webs|dnvrs-webs').hasMatch(t)) return Vendor.hikvision;
+    // Imou : IPC-C22E, IPC-G26EP, IPC-TA32CP, DB61i... (une lettre et un ou deux chiffres ;
+    // HiLook, marque Hikvision, en a trois : IPC-T221H). Avant « dahua », que certaines annoncent.
+    if (RegExp(r'\bipc-(ta|gs|[acdfgkst])\d{1,2}(?!\d)|\bdb6\di\b').hasMatch(t)) return Vendor.imou;
+    // Dahua : IPC-HFW2431S, DH-SD49225, NVR4104HS, VTO2111D... Avant Honeywell, car « HFW2 » ressemble à HFD6GR1.
+    if (RegExp(r'dahua|\bdhi?-[a-z]|\bipc-[hepm][a-z]+\d|\bsd\d[a-z]?\d{2}|\b[nx]vr\d{4}|\bvt[oh]\d{4}').hasMatch(t)) {
+      return Vendor.dahua;
+    }
     // Modèles Honeywell 30/60 Series : HC30W45R2, HBD2PER1, H4W4PER3, HFD6GR1...
-    if (t.contains('honeywell') ||
-        RegExp(r'\bh(c\d{2}|[bcf][dw]\d|[234]w\d|dzp|ed\d)').hasMatch(t)) {
-      return Vendor.honeywell;
-    }
-    if (t.contains('hikvision') ||
-        t.contains('hikweb') ||
-        t.contains('app-webs') ||
-        t.contains('dnvrs-webs') ||
-        RegExp(r'\b(ds|ids|ipc)-\d').hasMatch(t)) {
-      return Vendor.hikvision;
-    }
+    if (RegExp(r'\bh(c\d{2}|[bcf][dw]\d|[234]w\d|dzp|ed\d)').hasMatch(t)) return Vendor.honeywell;
+    if (RegExp(r'\b(ds|ids|ipc)-\d').hasMatch(t)) return Vendor.hikvision;
     return Vendor.unknown;
   }
 }
@@ -32,6 +42,7 @@ enum Vendor {
 enum DiscoverySource {
   sadp('SADP'),
   wsDiscovery('ONVIF'),
+  dahua('DHDiscover'),
   rangeScan('Scan IP');
 
   const DiscoverySource(this.label);
@@ -39,7 +50,7 @@ enum DiscoverySource {
 }
 
 /// Protocoles de gestion utilisables sur l'appareil.
-enum ManagementProtocol { isapi, onvif }
+enum ManagementProtocol { isapi, dahuaCgi, onvif }
 
 /// Paramètres réseau IPv4.
 class NetworkConfig {
@@ -137,7 +148,7 @@ class DiscoveredCamera {
   String? gateway;
   bool? dhcp;
 
-  /// `false` pour une caméra Hikvision neuve, pas encore activée (sans mot de passe).
+  /// `false` pour une caméra neuve, pas encore activée (Hikvision) ou initialisée (Dahua) (sans mot de passe).
   bool? activated;
   int? httpPort;
   int? httpsPort;
@@ -162,6 +173,8 @@ class DiscoveredCamera {
   void mergeFrom(DiscoveredCamera other) {
     if (vendor == Vendor.unknown || vendor == Vendor.onvifGeneric) {
       if (other.vendor != Vendor.unknown) vendor = other.vendor;
+    } else if (vendor == Vendor.dahua && (other.vendor == Vendor.imou || other.vendor == Vendor.honeywell)) {
+      vendor = other.vendor; // « Dahua » est l'hypothèse par défaut du protocole, l'autre source est plus précise.
     }
     model ??= other.model;
     serialNumber ??= other.serialNumber;
@@ -182,7 +195,7 @@ class DiscoveredCamera {
     other.evidence.forEach((k, v) => evidence.putIfAbsent(k, () => v));
   }
 
-  /// URL de base HTTP(S) pour ISAPI.
+  /// URL de base HTTP(S) pour ISAPI et les CGI Dahua.
   Uri get baseUri => httpPort == null && httpsPort != null
       ? Uri(scheme: 'https', host: ip, port: httpsPort)
       : Uri(scheme: 'http', host: ip, port: httpPort ?? 80);

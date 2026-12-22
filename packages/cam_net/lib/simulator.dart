@@ -231,3 +231,142 @@ Future<RawDatagramSocket> fakeUdpResponder(String Function(String probe) reply) 
   });
   return s;
 }
+
+/// Caméra Dahua / Imou simulée : CGI (Digest) et réponse DHDiscover.
+class FakeDahuaCamera {
+  FakeDahuaCamera._(this.server, this.udp, this.model);
+
+  final HttpServer server;
+  final RawDatagramSocket udp;
+  final String model;
+  String password = 'Initial123';
+
+  /// `false` : pas de CGI (404), comme certaines Imou.
+  bool cgi = true;
+  bool rebooted = false;
+  int initStatus = 166;
+  final requests = <Uri>[];
+  final config = <String, String>{
+    'General.MachineName': 'Dahua 01',
+    'Network.DefaultInterface': 'eth0',
+    'Network.eth0.DefaultGateway': '192.168.1.1',
+    'Network.eth0.DhcpEnable': 'false',
+    'Network.eth0.DnsServers[0]': '8.8.8.8',
+    'Network.eth0.DnsServers[1]': '8.8.4.4',
+    'Network.eth0.IPAddress': '192.168.1.108',
+    'Network.eth0.PhysicalAddress': '3c:ef:8c:11:22:33',
+    'Network.eth0.SubnetMask': '255.255.255.0',
+    'NTP.Address': 'clock.isc.org',
+    'NTP.Enable': 'false',
+  };
+  static const realm = 'Login to 1A2B3C4D5E6F';
+  static const nonce = '1234567890';
+
+  int get port => server.port;
+
+  static Future<FakeDahuaCamera> start(
+      {int port = 0, int udpPort = 0, String host = '127.0.0.1', String model = 'IPC-HFW2431S-S-S2'}) async {
+    final address = InternetAddress(host);
+    final cam = FakeDahuaCamera._(
+        await HttpServer.bind(address, port), await RawDatagramSocket.bind(address, udpPort), model);
+    cam.server.listen(cam._handle);
+    cam.udp.listen((e) {
+      if (e != RawSocketEvent.read) return;
+      final dg = cam.udp.receive();
+      if (dg == null || DahuaDiscovery.decodeFrame(dg.data)?['method'] != 'DHDiscover.search') return;
+      cam.udp.send(DahuaDiscovery.encodeFrame(cam.discoveryReply(host)), dg.address, dg.port);
+    });
+    return cam;
+  }
+
+  Map<String, Object?> discoveryReply(String ip) => {
+        'mac': config['Network.eth0.PhysicalAddress'],
+        'method': 'client.notifyDevInfo',
+        'params': {
+          'deviceInfo': {
+            'DeviceType': model,
+            'HttpPort': port,
+            'Port': 37777,
+            'IPv4Address': {
+              'DefaultGateway': config['Network.eth0.DefaultGateway'],
+              'DhcpEnable': false,
+              'IPAddress': ip,
+              'SubnetMask': config['Network.eth0.SubnetMask'],
+            },
+            'Init': initStatus,
+            'MachineName': config['General.MachineName'],
+            'SerialNo': '6A01234PAG00001',
+            'Vendor': 'Dahua',
+            'Version': '2.800.0000000.16.R',
+          },
+        },
+      };
+
+  Future<void> close() async {
+    udp.close();
+    await server.close(force: true);
+  }
+
+  Future<void> _handle(HttpRequest req) async {
+    requests.add(req.uri);
+    final res = req.response;
+    if (req.uri.path == '/') {
+      res.write('<html><head><title>WEB SERVICE</title></head></html>');
+      return res.close();
+    }
+    if (!cgi || !req.uri.path.startsWith('/cgi-bin/')) {
+      res.statusCode = 404;
+      return res.close();
+    }
+    final p = parseAuthParams(req.headers.value(HttpHeaders.authorizationHeader) ?? 'Digest ');
+    final expected = parseAuthParams(digestAuthorization(
+      const {'realm': realm, 'nonce': nonce, 'qop': 'auth'},
+      username: 'admin',
+      password: password,
+      method: req.method,
+      uri: req.uri.toString(),
+      nc: int.tryParse(p['nc'] ?? '', radix: 16) ?? 0,
+      cnonce: p['cnonce'] ?? '',
+    ));
+    if (p['username'] != 'admin' || p['response'] != expected['response']) {
+      res.statusCode = 401;
+      res.headers.add('WWW-Authenticate', 'Digest realm="$realm", qop="auth", nonce="$nonce", opaque="abcdef"');
+      return res.close();
+    }
+    final q = req.uri.queryParameters;
+    switch ((req.uri.pathSegments.last, q['action'])) {
+      case ('magicBox.cgi', 'getSystemInfo'):
+        res.write('deviceType=31\r\nprocessor=SSC337DE\r\nserialNumber=6A01234PAG00001\r\n');
+      case ('magicBox.cgi', 'getDeviceType'):
+        res.write('type=$model\r\n');
+      case ('magicBox.cgi', 'getSoftwareVersion'):
+        res.write('version=2.800.0000000.16.R,build:2021-10-11\r\n');
+      case ('magicBox.cgi', 'getMachineName'):
+        res.write('name=${config['General.MachineName']}\r\n');
+      case ('magicBox.cgi', 'getVendor'):
+        res.write('vendor=Dahua\r\n');
+      case ('magicBox.cgi', 'reboot'):
+        rebooted = true;
+        res.write('OK\r\n');
+      case ('configManager.cgi', 'getConfig'):
+        config.forEach((k, v) {
+          if (k.startsWith('${q['name']}.')) res.write('table.$k=$v\r\n');
+        });
+      case ('configManager.cgi', 'setConfig'):
+        q.forEach((k, v) {
+          if (k != 'action') config[k] = v;
+        });
+        res.write('OK\r\n');
+      case ('userManager.cgi', 'modifyPassword') when q['pwdOld'] == password:
+        password = q['pwd']!;
+        res.write('OK\r\n');
+      case ('snapshot.cgi', _):
+        res.headers.contentType = ContentType('image', 'png');
+        res.add(FakeCamera.testPattern());
+      default:
+        res.statusCode = 400;
+        res.write('Error\r\nBad Request!\r\n');
+    }
+    return res.close();
+  }
+}
