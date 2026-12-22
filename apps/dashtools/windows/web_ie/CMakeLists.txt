@@ -18,14 +18,24 @@ set(WEB_IE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/LocalAddress.cs"
 )
 
+# Ce csc cherche « D:/dossier/a.cs » dans le dossier courant : il lui faut des « \ ».
+set(WEB_IE_NATIVE_SOURCES)
+foreach(source IN LISTS WEB_IE_SOURCES)
+  file(TO_NATIVE_PATH "${source}" source)
+  list(APPEND WEB_IE_NATIVE_SOURCES "${source}")
+endforeach()
+file(TO_NATIVE_PATH "${WEB_IE_EXE}" WEB_IE_NATIVE_EXE)
+file(TO_NATIVE_PATH "${WEB_IE_ICON}" WEB_IE_NATIVE_ICON)
+file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/app.manifest" WEB_IE_NATIVE_MANIFEST)
+
 add_custom_command(
   OUTPUT "${WEB_IE_EXE}"
   COMMAND "${CSC}" /nologo /target:winexe /platform:x86 /optimize+ /warnaserror+ /codepage:65001
-    "/win32icon:${WEB_IE_ICON}"
-    "/win32manifest:${CMAKE_CURRENT_SOURCE_DIR}/app.manifest"
+    "/win32icon:${WEB_IE_NATIVE_ICON}"
+    "/win32manifest:${WEB_IE_NATIVE_MANIFEST}"
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll
-    "/out:${WEB_IE_EXE}"
-    ${WEB_IE_SOURCES}
+    "/out:${WEB_IE_NATIVE_EXE}"
+    ${WEB_IE_NATIVE_SOURCES}
   DEPENDS ${WEB_IE_SOURCES} "${WEB_IE_ICON}" "${CMAKE_CURRENT_SOURCE_DIR}/app.manifest"
   VERBATIM
 )
