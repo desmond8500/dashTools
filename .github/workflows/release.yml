@@ -118,6 +118,21 @@ jobs:
           if ($p.HasExited) { throw "L'exe portable s'est fermé au démarrage (code $($p.ExitCode))" }
           Stop-Process -Id $p.Id -Force
           Write-Host 'Exe portable OK (démarré 15 s)'
+
+          # Le navigateur IE sort bien du système de fichiers virtuel et démarre.
+          $p = Start-Process -FilePath $out -ArgumentList '--web','127.0.0.1' -PassThru
+          $web = $null
+          for ($i = 0; $i -lt 30 -and -not $web; $i++) {
+            Start-Sleep -Seconds 1
+            $web = Get-Process -Name DashToolsWeb -ErrorAction SilentlyContinue
+          }
+          if (-not $web) { throw "Le navigateur IE ne démarre pas depuis l'exe portable" }
+          Start-Sleep -Seconds 5
+          $web.Refresh()
+          if ($web.HasExited) { throw "Le navigateur IE s'est fermé au démarrage" }
+          $web | Stop-Process -Force
+          Stop-Process -Id $p.Id -Force
+          Write-Host "Navigateur IE OK depuis l'exe portable"
       - uses: actions/upload-artifact@v4
         with:
           name: dashtools-${{ matrix.platform }}
@@ -150,5 +165,7 @@ jobs:
             Chaque format se met à jour tout seul dans le même format. Windows SmartScreen peut avertir car l'exécutable n'est pas signé : « Informations complémentaires » > « Exécuter quand même ».
 
             Module Caméras : découverte SADP / ONVIF / DHDiscover / scan de plage IP et reconfiguration ISAPI / CGI Dahua / ONVIF des caméras Hikvision, Honeywell, Dahua et Imou.
+
+            Navigateur IE : interface web des vieilles caméras et contrôleurs d'accès avec le moteur Internet Explorer de Windows (mode IE7 à IE11, plugins ActiveX 32 bits autorisés appareil par appareil).
 
             Module Réseau : IP / masque / passerelle / DNS des cartes réseau du PC, bascule DHCP ou statique, profils prédéfinis. Les modifications demandent une confirmation administrateur (UAC), ou lancez DashTools en administrateur.

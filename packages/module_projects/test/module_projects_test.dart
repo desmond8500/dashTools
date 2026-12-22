@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
 import 'package:module_projects/module_projects.dart';
 import 'package:project_store/project_store.dart';
+import 'package:web_ie/web_ie.dart';
 
 void main() {
   late Directory dir;
@@ -17,7 +18,11 @@ void main() {
   });
   tearDown(() => dir.deleteSync(recursive: true));
 
-  ProjectsController controller() => ProjectsController(openFile: () async => ProjectFile(file));
+  late _FakeBrowser browser;
+  ProjectsController controller() => ProjectsController(
+    openFile: () async => ProjectFile(file),
+    web: WebOpener(browser: browser = _FakeBrowser(), history: WebHistory()),
+  );
 
   /// Laisse passer le chiffrement et les écritures (vrais fichiers, vrai isolat).
   Future<void> until(WidgetTester t, bool Function() done) async {
@@ -131,6 +136,8 @@ void main() {
     await t.tap(find.byKey(const Key('masterSubmit')));
     await until(t, () => c.devices.isNotEmpty && seen(find.byKey(const Key('hiddenPassword'))));
     expect(file.readAsStringSync(), isNot(contains('Secret&99')));
+    await t.tap(find.byKey(const Key('deviceWeb')));
+    expect(browser.opened, ['http://192.168.1.30/']);
 
     c.lock();
     await t.pump();
@@ -256,4 +263,13 @@ void main() {
     expect(back.vendor, Vendor.imou);
     expect(back.onvifXAddrs, ['http://10.0.0.6:8000/onvif/device_service']);
   });
+}
+
+/// Navigateur IE qui retient les adresses au lieu de les ouvrir.
+class _FakeBrowser extends IeBrowser {
+  _FakeBrowser() : super(source: File('absent'), cacheDir: Directory('absent'));
+  final opened = <String>[];
+
+  @override
+  Future<void> open(Uri url, {IeMode mode = IeMode.ie7}) async => opened.add('$url');
 }

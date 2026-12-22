@@ -118,6 +118,7 @@ Chaque module a une **illustration** (`DashModule.illustration`, image 3D douce 
 | <img src="charte/illustration-cameras.png" width="160"> | Caméras | ![](charte/module-cameras.png) | `videocam_outlined` | Rechercher des caméras |
 | <img src="charte/illustration-projets.png" width="160"> | Projets | ![](charte/module-projets.png) | `folder_outlined` | Ouvrir les projets |
 | <img src="charte/illustration-reseau.png" width="160"> | Réseau | ![](charte/module-reseau.png) | `lan_outlined` | Gérer le réseau |
+| (icône) | Navigateur IE | ![](charte/module-navigateur-ie.png) | `language` | Ouvrir une adresse |
 | <img src="charte/illustration-mises-a-jour.png" width="160"> | Mises à jour | ![](charte/module-mises-a-jour.png) | `system_update_alt` | Vérifier les mises à jour |
 
 Les illustrations sont dans `packages/<module>/assets/illustration.png` (environ 410 × 262 px, ratio 1,57). Pour un nouveau module : une illustration dans le même style (objet 3D arrondi, fond pastel de sa couleur avec une vague plus claire), une couleur distincte des autres (par exemple rose `#EC4899`), un verbe d'action pour le bouton, une description courte pour le mobile (`shortDescription`).

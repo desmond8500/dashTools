@@ -4,16 +4,20 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:project_store/project_store.dart';
+import 'package:web_ie/web_ie.dart';
 
 /// Projets, appareils et coffre des mots de passe.
 class ProjectsController extends ChangeNotifier {
-  ProjectsController({Future<ProjectFile> Function()? openFile, this.autoLock = const Duration(minutes: 10)})
+  ProjectsController({Future<ProjectFile> Function()? openFile, this.autoLock = const Duration(minutes: 10), this.web})
     : _openFile = openFile ?? _defaultFile;
 
   final Future<ProjectFile> Function() _openFile;
 
   /// Le coffre se reverrouille après ce délai sans utilisation.
   final Duration autoLock;
+
+  /// Navigateur IE pour l'interface web des appareils ; bouton masqué si `null`.
+  final WebOpener? web;
 
   ProjectFile? _file;
   Future<void>? _loading;

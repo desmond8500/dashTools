@@ -1,7 +1,7 @@
 name: dashtools
 description: "DashTools : boîte à outils multifonction (desktop + mobile) de l'écosystème Dash."
 publish_to: 'none'
-version: 0.10.0+12
+version: 0.11.0+13
 resolution: workspace
 
 environment:
@@ -15,7 +15,10 @@ dependencies:
   module_cameras:
   module_network:
   module_projects:
+  module_web:
   dash_update:
+  project_store:
+  web_ie:
 
 dev_dependencies:
   flutter_test:

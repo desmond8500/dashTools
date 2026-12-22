@@ -16,6 +16,7 @@ dependencies:
   dash_core:
   module_cameras:
   project_store:
+  web_ie:
 
 dev_dependencies:
   flutter_test:

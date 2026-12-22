@@ -12,4 +12,6 @@ workspace:
   - packages/project_store
   - packages/module_projects
   - packages/dash_update
+  - packages/web_ie
+  - packages/module_web
 

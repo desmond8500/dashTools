@@ -2,6 +2,7 @@ import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:web_ie/web_ie.dart';
 
 import 'camera_detail_page.dart';
 import 'camera_panel.dart';
@@ -17,10 +18,11 @@ import 'imou_cloud_page.dart';
 /// Écran moyen : recherche + liste, la fiche s'ouvre en plein écran.
 /// Mobile : tout en une colonne.
 class DiscoveryPage extends StatefulWidget {
-  const DiscoveryPage({super.key, required this.controller, this.registry, this.imouCloud, this.prefs});
+  const DiscoveryPage({super.key, required this.controller, this.registry, this.imouCloud, this.web, this.prefs});
   final DiscoveryController controller;
   final CameraRegistry? registry;
   final ImouCloudStore? imouCloud;
+  final WebOpener? web;
 
   /// Mémorise les panneaux réduits ; en mémoire seulement si `null`.
   final DashPrefs? prefs;
@@ -189,6 +191,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       camera: cam,
       registry: widget.registry,
       imouCloud: widget.imouCloud,
+      web: widget.web,
       onChanged: () => setState(() {}),
       onMore: () => _openPage(context, cam),
       fullscreen: _fullscreen,
@@ -261,7 +264,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   Future<void> _openPage(BuildContext context, DiscoveredCamera cam) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry, imouCloud: widget.imouCloud),
+        builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry, imouCloud: widget.imouCloud, web: widget.web),
       ),
     );
     if (mounted) setState(() {}); // nom ou adresse peut-être modifiés

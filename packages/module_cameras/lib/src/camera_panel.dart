@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:web_ie/web_ie.dart';
 
 import 'camera_registry.dart';
 import 'imou_cloud_page.dart';
@@ -43,6 +44,35 @@ class ImouCloudButton extends StatelessWidget {
   );
 }
 
+/// Ouvre l'interface web de [camera] dans le navigateur IE.
+class CameraWebButton extends StatelessWidget {
+  const CameraWebButton({super.key, required this.web, required this.camera});
+  final WebOpener web;
+  final DiscoveredCamera camera;
+
+  Future<void> _open(BuildContext context) async {
+    final url = IeBrowser.deviceAddress(camera.ip, httpPort: camera.httpPort, httpsPort: camera.httpsPort);
+    if (url == null) return;
+    try {
+      await web.open(url, name: camera.name ?? '');
+    } on IeBrowserException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message), backgroundColor: Theme.of(context).colorScheme.error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: () => _open(context),
+      icon: const Icon(Icons.language),
+      label: const Text('Interface web (IE)'),
+    ),
+  );
+}
+
 /// Colonne « Détails de la caméra » : connexion, aperçu en direct, nom et
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]). Dès 900 px de large, l'aperçu passe à
@@ -55,6 +85,7 @@ class CameraPanel extends StatefulWidget {
     this.onChanged,
     this.registry,
     this.imouCloud,
+    this.web,
     this.configuratorFactory,
     this.fullscreen = false,
     this.onToggleFullscreen,
@@ -67,6 +98,9 @@ class CameraPanel extends StatefulWidget {
   final VoidCallback? onChanged;
   final CameraRegistry? registry;
   final ImouCloudStore? imouCloud;
+
+  /// Navigateur IE ; bouton masqué si `null`.
+  final WebOpener? web;
 
   final bool fullscreen;
 
@@ -416,6 +450,7 @@ class _CameraPanelState extends State<CameraPanel> {
             ),
         ],
       ),
+      if (widget.web case final web?) CameraWebButton(web: web, camera: cam),
       if (widget.imouCloud case final store? when cam.vendor == Vendor.imou) ImouCloudButton(store: store, camera: cam),
     ];
   }

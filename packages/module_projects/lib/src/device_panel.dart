@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
 import 'package:project_store/project_store.dart';
+import 'package:web_ie/web_ie.dart';
 
 import 'camera_registry.dart';
 import 'device_edit_page.dart';
@@ -82,6 +83,7 @@ class _DevicePanelState extends State<DevicePanel> {
         builder: (_) => CameraDetailPage(
           camera: cam,
           registry: ProjectCameraRegistry(c),
+          web: c.web,
           username: d.username.isEmpty ? null : d.username,
           password: password,
           protocol: ManagementProtocol.values.where((p) => p.name == d.protocol).firstOrNull,
@@ -102,6 +104,16 @@ class _DevicePanelState extends State<DevicePanel> {
       if (mounted) showSnack(context, 'Fiche mise à jour depuis la caméra');
     } on Object catch (e) {
       if (mounted) showSnack(context, 'Fiche non mise à jour : $e', error: true);
+    }
+  }
+
+  Future<void> _openWeb(WebOpener web) async {
+    final url = IeBrowser.deviceAddress(d.ip, httpPort: d.httpPort, httpsPort: d.httpsPort);
+    if (url == null) return showSnack(context, 'Adresse IP invalide', error: true);
+    try {
+      await web.open(url, name: d.name);
+    } on IeBrowserException catch (e) {
+      if (mounted) showSnack(context, e.message, error: true);
     }
   }
 
@@ -230,6 +242,13 @@ class _DevicePanelState extends State<DevicePanel> {
               icon: const Icon(Icons.edit_outlined),
               label: const Text('Modifier'),
             ),
+            if (c.web case final web? when d.ip.isNotEmpty)
+              OutlinedButton.icon(
+                key: const Key('deviceWeb'),
+                onPressed: () => _openWeb(web),
+                icon: const Icon(Icons.language),
+                label: const Text('Interface web (IE)'),
+              ),
             if (d.kind == DeviceKind.camera && d.ip.isNotEmpty)
               FilledButton.icon(
                 key: const Key('deviceConfigure'),

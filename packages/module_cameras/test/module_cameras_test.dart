@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
+import 'package:web_ie/web_ie.dart';
 
 /// Taille de la fenêtre, vue aussi par MediaQuery (contrairement à setSurfaceSize).
 Future<void> _window(WidgetTester tester, Size size) async {
@@ -72,6 +73,22 @@ void main() {
       await tester.pump();
     }
     expect(find.textContaining('sur batterie'), findsOneWidget);
+  });
+
+  testWidgets('interface web : ouverte dans le navigateur IE sur le port de la caméra', (tester) async {
+    final browser = _FakeBrowser();
+    final web = WebOpener(browser: browser, history: WebHistory());
+    final cam = DiscoveredCamera(ip: '192.168.1.64', httpPort: 81, vendor: Vendor.hikvision);
+    await tester.binding.setSurfaceSize(const Size(500, 1400));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: CameraPanel(camera: cam, web: web)),
+      ),
+    );
+    await tester.tap(find.text('Interface web (IE)'));
+    await tester.pumpWidget(MaterialApp(home: CameraDetailPage(camera: cam, web: web)));
+    await tester.tap(find.text('Interface web (IE)'));
+    expect(browser.opened, ['http://192.168.1.64:81/', 'http://192.168.1.64:81/']);
   });
 
   testWidgets('connexion ISAPI et changement d\'IP sur caméra simulée', (tester) async {
@@ -380,4 +397,13 @@ class _Registry implements CameraRegistry {
     String password = '',
     ManagementProtocol? protocol,
   }) async => saved = (username, password);
+}
+
+/// Navigateur IE qui retient les adresses au lieu de les ouvrir.
+class _FakeBrowser extends IeBrowser {
+  _FakeBrowser() : super(source: File('absent'), cacheDir: Directory('absent'));
+  final opened = <String>[];
+
+  @override
+  Future<void> open(Uri url, {IeMode mode = IeMode.ie7}) async => opened.add('$url');
 }

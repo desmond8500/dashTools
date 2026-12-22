@@ -44,6 +44,14 @@ jobs:
         working-directory: packages/dash_update
       - run: flutter test
         working-directory: packages/dash_update
+      - run: dart analyze
+        working-directory: packages/web_ie
+      - run: dart test
+        working-directory: packages/web_ie
+      - run: flutter analyze
+        working-directory: packages/module_web
+      - run: flutter test
+        working-directory: packages/module_web
       - run: flutter test
         working-directory: apps/dashtools
 
@@ -61,3 +69,29 @@ jobs:
         working-directory: packages/net_config
       - run: flutter test test/windows_script_test.dart
         working-directory: packages/dash_update
+
+  # Compile l'app Windows et ouvre une vieille interface web simulée dans le vrai moteur Internet Explorer.
+  windows-web-ie:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+        working-directory: apps/dashtools
+      - name: Navigateur IE
+        shell: pwsh
+        working-directory: packages/web_ie
+        run: |
+          $env:WEB_IE_EXE = (Resolve-Path '../../apps/dashtools/build/windows/x64/runner/Release/DashToolsWeb.exe').Path
+          $env:WEB_IE_SHOTS = "$env:RUNNER_TEMP\captures"
+          New-Item -ItemType Directory -Force $env:WEB_IE_SHOTS | Out-Null
+          dart test test/windows_live_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-navigateur-ie
+          path: ${{ runner.temp }}/captures

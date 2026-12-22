@@ -7,6 +7,7 @@ Modules :
 - **Caméras** : détecter et reconfigurer les caméras **Hikvision**, **Honeywell**, **Dahua** et **Imou** sur n'importe quelle plage réseau ;
 - **Projets** : garder les appareils de chaque site dans des projets et sous-projets, avec leurs caractéristiques et leurs mots de passe chiffrés ;
 - **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis ;
+- **Navigateur IE** (Windows) : ouvrir l'interface web des vieilles caméras et contrôleurs d'accès avec le moteur Internet Explorer ;
 - **Mises à jour** : DashTools vérifie les nouvelles versions publiées sur GitHub et s'installe tout seul sous Windows.
 
 ![Accueil](docs/capture-accueil.png)
@@ -38,6 +39,9 @@ packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / 
 packages/module_projects Module Projets (interface Flutter)
 packages/project_store  Pur Dart : projets, appareils et coffre des mots de passe (projects.json)
 packages/module_network Module Réseau (interface Flutter)
+packages/module_web      Module Navigateur IE (interface Flutter)
+packages/web_ie          Pur Dart : lancement de DashToolsWeb.exe et adresses récentes
+apps/dashtools/windows/web_ie  DashToolsWeb.exe : fenêtre du navigateur (C#, .NET Framework, 32 bits)
 packages/dash_update    Mises à jour depuis les GitHub Releases (vérification, bannière, installation Windows)
 packages/net_config     Pur Dart : lecture / écriture IPv4 des cartes (netsh, nmcli, networksetup) + profils
 ```
@@ -156,6 +160,19 @@ Profils stockés dans `%APPDATA%\DashTools\network_profiles.json` (Windows), `~/
 
 IPv4 uniquement pour l'instant.
 
+## Navigateur IE
+
+Windows uniquement. Ouvre l'interface web des appareils qui ne marchent plus dans Edge ou Chrome, depuis la page **Navigateur IE**, le bouton **Interface web (IE)** d'une caméra ou d'un appareil de projet, ou un raccourci `dashtools.exe --web 192.168.1.64`.
+
+La page s'affiche dans une fenêtre à part, `DashToolsWeb.exe` : c'est le contrôle WebBrowser (MSHTML) toujours présent dans Windows 10 et 11, réglé en mode IE7, 8, 9, 10 ou 11. Le programme est en **32 bits**, car les plugins ActiveX des vieux appareils n'existent presque jamais en 64 bits. Il est compilé pendant le build Windows par le `csc.exe` de .NET Framework 4, livré avec Windows, et copié dans `%LOCALAPPDATA%\DashTools\web` au premier usage.
+
+- **Plugins ActiveX** : bloqués par défaut. Un bandeau propose de les autoriser pour l'appareil affiché, jusqu'à la fermeture de la fenêtre ; chaque installation est confirmée. Les options Internet du PC ne sont pas modifiées.
+- **Réseau local seulement** : une adresse Internet est bloquée, avec un bouton « Ouvrir quand même ». Ce moteur n'est plus sûr pour naviguer. Le contrôle porte sur la page et ses cadres, pas sur les images ou scripts qu'elle charge.
+- Les erreurs de script sont comptées en bas de la fenêtre au lieu d'ouvrir une boîte de dialogue.
+- Dernières adresses et version d'IE choisie : `%APPDATA%\DashTools\web_addresses.json`.
+
+Limites : un plugin qui veut s'installer dans Windows demande souvent les droits administrateur ; si l'installation échoue, installer le programme fourni par le fabricant puis recharger la page. Les appareils en HTTPS limités à SSL 3 ou TLS 1.0 dépendent des réglages de Windows. Les pages en VBScript cesseront de marcher quand Microsoft retirera VBScript de Windows (désactivé par défaut prévu en 2027). Testé en CI sur une interface simulée, pas encore sur de vrais appareils.
+
 ## Mises à jour
 
 Au démarrage (après 3 s), DashTools interroge `api.github.com/repos/desmond8500/dashtools/releases` et compare la plus haute version publiée (hors brouillons et pré-versions) à la sienne (`version` de `apps/dashtools/pubspec.yaml`, fixée au build par le tag). Si elle est plus récente, une bannière propose la mise à jour ; la page **Mises à jour** permet aussi de vérifier à la main et d'afficher les notes de version.
@@ -196,6 +213,8 @@ Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123
 ```bash
 cd packages/cam_net && dart test            # moteur réseau (faux serveurs ISAPI, ONVIF, SADP, WS-Discovery)
 cd packages/module_cameras && flutter test  # interface
+cd packages/web_ie && dart test            # navigateur IE (test réel sous Windows avec WEB_IE_EXE)
+cd packages/module_web && flutter test     # interface du module Navigateur IE
 cd packages/project_store && dart test     # projets et chiffrement
 cd packages/module_projects && flutter test # interface du module Projets
 cd packages/net_config && dart test         # commandes netsh / nmcli / networksetup (faux exécuteur)

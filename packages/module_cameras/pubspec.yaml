@@ -14,6 +14,7 @@ dependencies:
   material_ui: ^1.1.0
   dash_core:
   cam_net:
+  web_ie:
 
 dev_dependencies:
   flutter_test:
