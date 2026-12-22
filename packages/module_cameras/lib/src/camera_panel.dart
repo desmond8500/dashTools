@@ -21,6 +21,10 @@ const imouLoginHint =
     'Imou : utilisateur « admin », mot de passe = code de sécurité imprimé sur l\'étiquette de la caméra '
     '(pas celui du compte Imou Life).';
 
+const imouAsleepHint =
+    'Cette Imou ne répond pas sur le réseau local. Les modèles sur batterie se mettent en veille et n\'ont en général '
+    'ni ONVIF ni accès web : leur image se regarde dans l\'application Imou Life.';
+
 /// Colonne « Détails de la caméra » : connexion, aperçu en direct, nom et
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]).
@@ -57,6 +61,9 @@ class _CameraPanelState extends State<CameraPanel> {
   SnapshotFeed? _feed;
   PtzController? _ptz;
   bool _busy = false;
+
+  /// Dernière connexion sans réponse exploitable (et non refusée).
+  bool _unreachable = false;
   bool _obscure = true;
   bool _dhcp = false;
   int _tab = 0; // 0 = Général, 1 = Paramètres avancés, 2 = PTZ
@@ -100,7 +107,10 @@ class _CameraPanelState extends State<CameraPanel> {
         widget.configuratorFactory ??
         (DiscoveredCamera c, String u, String p) => CameraConfigurator(c, username: u, password: p);
     final conf = f(cam, _user.text.trim(), _pass.text);
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _unreachable = false;
+    });
     try {
       await conf.refreshInfo();
       NetworkConfig? net;
@@ -122,6 +132,7 @@ class _CameraPanelState extends State<CameraPanel> {
       unawaited(_detectPtz(conf));
     } on CameraException catch (e) {
       conf.close();
+      if (mounted) setState(() => _unreachable = !e.isAuthError);
       _snack(e.message, error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -390,6 +401,11 @@ class _CameraPanelState extends State<CameraPanel> {
     if (cam.activated == false)
       Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(activationHint(cam.vendor))),
     if (cam.vendor == Vendor.imou) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text(imouLoginHint)),
+    if (cam.vendor == Vendor.imou && _unreachable)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(imouAsleepHint, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ),
     _row([
       _field('Utilisateur', _user),
       _field('Mot de passe', _pass, key: const Key('panelPassword'), password: true),

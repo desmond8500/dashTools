@@ -320,13 +320,28 @@ class CameraConfigurator {
     }
   }
 
-  /// Aperçu de l'image (ISAPI et CGI Dahua) ; `null` si indisponible.
+  Future<Uri?>? _onvifSnapshotUri;
+
+  /// Aperçu de l'image ; `null` si indisponible.
   Future<List<int>?> snapshot() async {
+    switch (_protocol) {
+      case ManagementProtocol.isapi:
+        return _imageOrNull(isapi.snapshot);
+      case ManagementProtocol.dahuaCgi:
+        return _imageOrNull(dahua.snapshot);
+      case ManagementProtocol.onvif:
+        final image = await _imageOrNull(() async {
+          final uri = await (_onvifSnapshotUri ??= onvif.snapshotUri());
+          return uri == null ? null : onvif.snapshot(uri);
+        });
+        // Beaucoup d'Imou servent aussi `snapshot.cgi`, avec le même compte.
+        return image ?? (camera.vendor.isDahuaFamily ? await _imageOrNull(dahua.snapshot) : null);
+    }
+  }
+
+  static Future<List<int>?> _imageOrNull(Future<List<int>?> Function() load) async {
     try {
-      if (_protocol == ManagementProtocol.isapi) return await isapi.snapshot();
-      // En ONVIF aussi : la plupart des Imou servent `snapshot.cgi` avec le même compte.
-      if (_protocol == ManagementProtocol.dahuaCgi || camera.vendor.isDahuaFamily) return await dahua.snapshot();
-      return null;
+      return await load();
     } on CameraException {
       return null;
     }

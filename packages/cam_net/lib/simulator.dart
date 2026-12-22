@@ -48,6 +48,9 @@ class FakeCamera {
 
   /// `null` : caméra fixe.
   FakePtz? ptz = FakePtz();
+
+  /// Image fixe annoncée par ONVIF (`GetSnapshotUri`).
+  bool onvifSnapshot = true;
   String? lastLoginPassword;
   final requests = <String>[];
   static const realm = 'DS-2CD2143G2-I';
@@ -83,6 +86,16 @@ class FakeCamera {
 
     if (req.uri.path == '/') {
       res.write('<html><script src="doc/page/login.asp"></script></html>');
+      return res.close();
+    }
+    if (req.uri.path == '/onvifsnapshot/media_service/snapshot' && onvifSnapshot) {
+      if (!_authorized(req)) {
+        res.statusCode = 401;
+        res.headers.add('WWW-Authenticate', 'Digest qop="auth", realm="$realm", nonce="$nonce"');
+        return res.close();
+      }
+      res.headers.contentType = ContentType('image', 'png');
+      res.add(testPattern());
       return res.close();
     }
     if (req.uri.path.startsWith('/onvif/')) return _onvif(req, body);
@@ -277,6 +290,10 @@ class FakeCamera {
       String x(String n) => '<tt:$n><tt:XAddr>http://10.9.9.9/onvif/$n</tt:XAddr></tt:$n>';
       res.write(env('<tds:GetCapabilitiesResponse><tds:Capabilities>${x('Media')}${ptz == null ? '' : x('PTZ')}'
           '</tds:Capabilities></tds:GetCapabilitiesResponse>'));
+    } else if (req.uri.path == '/onvif/Media' && body.contains('GetSnapshotUri')) {
+      // Adresse volontairement injoignable : seul le chemin compte.
+      res.write(env('<GetSnapshotUriResponse><MediaUri><tt:Uri>${onvifSnapshot ? 'http://10.255.255.1/onvifsnapshot/media_service/snapshot?channel=1&amp;subtype=0' : ''}'
+          '</tt:Uri></MediaUri></GetSnapshotUriResponse>'));
     } else if (req.uri.path == '/onvif/Media' && body.contains('GetProfiles')) {
       res.write(env('<GetProfilesResponse><Profiles token="audio"/><Profiles token="main"><tt:PTZConfiguration '
           'token="ptz0"><tt:NodeToken>n</tt:NodeToken></tt:PTZConfiguration></Profiles></GetProfilesResponse>'));

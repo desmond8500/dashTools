@@ -73,6 +73,8 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 
 **Imou** : se connecter avec `admin` et le *code de sécurité* imprimé sur l'étiquette de la caméra. Le protocole est ONVIF s'il est annoncé, sinon CGI, avec repli automatique sur l'autre depuis le panneau de détails.
 
+L'aperçu en ONVIF utilise l'image fixe annoncée par la caméra (`GetSnapshotUri`), puis `snapshot.cgi` pour Dahua et Imou.
+
 ### Nom dans la liste
 
 Chaque ligne affiche le nom de la caméra, sinon le nom sous lequel elle est enregistrée dans un projet (même MAC ou numéro de série), sinon son adresse IP. Les noms d'usine (« IP CAMERA », marque et modèle répétés) sont ignorés. Dahua et Imou annoncent leur nom pendant la recherche ; **Hikvision ne le donne qu'après connexion**.

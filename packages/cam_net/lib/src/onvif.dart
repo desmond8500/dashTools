@@ -137,6 +137,30 @@ class OnvifClient {
 
   Future<String?> hostname() async => textAt(await call('<tds:GetHostname/>'), 'HostnameInformation/Name');
 
+  /// Adresse d'image fixe annoncée par le service média ; `null` si la caméra n'en propose pas.
+  Future<Uri?> snapshotUri() async {
+    final caps = await call('<tds:GetCapabilities><tds:Category>Media</tds:Category></tds:GetCapabilities>');
+    final media = Uri.tryParse(textAt(caps, 'Capabilities/Media/XAddr') ?? '');
+    if (media == null || media.path.isEmpty) return null;
+    const ns = 'xmlns="http://www.onvif.org/ver10/media/wsdl"';
+    final r = await call('<GetProfiles $ns/>', service: media);
+    final profiles = r.descendantElements.where((e) => e.localName == 'Profiles' && e.getAttribute('token') != null);
+    final profile =
+        profiles.where((p) => findElement(p, 'VideoEncoderConfiguration') != null).firstOrNull ?? profiles.firstOrNull;
+    if (profile == null) return null;
+    final s = await call(
+        '<GetSnapshotUri $ns><ProfileToken>${xmlEscape(profile.getAttribute('token')!)}</ProfileToken></GetSnapshotUri>',
+        service: media);
+    final uri = Uri.tryParse(textAt(s, 'MediaUri/Uri') ?? '');
+    return uri == null || uri.path.isEmpty ? null : uri;
+  }
+
+  /// Image fixe (JPEG). Seul le chemin de [uri] est utilisé, comme dans [call].
+  Future<List<int>?> snapshot(Uri uri) async {
+    final r = await http.get(uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path);
+    return r.ok && r.headers.contentType?.primaryType == 'image' ? r.bytes : null;
+  }
+
   Future<void> setNtp(String server) async {
     final isIp = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(server);
     final entry = isIp

@@ -48,6 +48,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('panneau : Imou injoignable, explication pour les modèles sur batterie', (tester) async {
+    HttpOverrides.global = null;
+    final cam = DiscoveredCamera(ip: '127.0.0.1', httpPort: 1, vendor: Vendor.imou);
+    await tester.binding.setSurfaceSize(const Size(700, 1400));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CameraPanel(camera: cam))));
+    expect(find.textContaining('sur batterie'), findsNothing);
+    await tester.enterText(find.byKey(const Key('panelPassword')), 'x');
+    await tester.tap(find.byKey(const Key('panelConnect')));
+    for (var i = 0; i < 40 && find.textContaining('sur batterie').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(find.textContaining('sur batterie'), findsOneWidget);
+  });
+
   testWidgets('connexion ISAPI et changement d\'IP sur caméra simulée', (tester) async {
     HttpOverrides.global = null; // vraies sockets vers la caméra simulée locale
     final sim = (await tester.runAsync(FakeCamera.start))!;

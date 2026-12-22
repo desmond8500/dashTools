@@ -148,7 +148,17 @@ void main() {
       expect(conf.protocol, ManagementProtocol.dahuaCgi);
       await conf.refreshInfo();
       expect(conf.protocol, ManagementProtocol.onvif);
+      expect(await conf.snapshot(), FakeCamera.testPattern(), reason: 'image par ONVIF');
       conf.close();
+
+      // Sans image ONVIF ni CGI : pas d'aperçu, puis snapshot.cgi s'il existe.
+      onvif.onvifSnapshot = false;
+      final conf2 = CameraConfigurator(d,
+          username: 'admin', password: 'Initial123', protocol: ManagementProtocol.onvif);
+      expect(await conf2.snapshot(), isNull);
+      cam.cgi = true;
+      expect(await conf2.snapshot(), FakeCamera.testPattern());
+      conf2.close();
     });
 
     test('erreur réseau : le mot de passe ne figure pas dans le message', () async {
