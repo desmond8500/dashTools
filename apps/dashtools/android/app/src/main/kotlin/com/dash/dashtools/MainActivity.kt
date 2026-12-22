@@ -3,6 +3,8 @@ package com.dash.dashtools
 import android.content.Context
 import android.net.wifi.WifiManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 /**
  * Android filtre le multicast Wi-Fi par défaut : sans ce verrou, les réponses
@@ -10,6 +12,15 @@ import io.flutter.embedding.android.FlutterActivity
  */
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+
+    /** Dossier privé où le module Projets range son fichier. */
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dashtools/storage")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "filesDir") result.success(filesDir.path) else result.notImplemented()
+            }
+    }
 
     override fun onResume() {
         super.onResume()

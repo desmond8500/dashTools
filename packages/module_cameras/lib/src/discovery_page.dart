@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'camera_detail_page.dart';
 import 'camera_panel.dart';
+import 'camera_registry.dart';
 import 'discovery_controller.dart';
 
 /// Page Caméras : recherche, appareils détectés et détails de la caméra.
@@ -12,8 +13,9 @@ import 'discovery_controller.dart';
 /// Écran moyen : recherche + liste, la fiche s'ouvre en plein écran.
 /// Mobile : tout en une colonne.
 class DiscoveryPage extends StatefulWidget {
-  const DiscoveryPage({super.key, required this.controller});
+  const DiscoveryPage({super.key, required this.controller, this.registry});
   final DiscoveryController controller;
+  final CameraRegistry? registry;
 
   @override
   State<DiscoveryPage> createState() => _DiscoveryPageState();
@@ -72,6 +74,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                             : CameraPanel(
                                 key: ValueKey(selected),
                                 camera: selected,
+                                registry: widget.registry,
                                 onMore: () => _openPage(context, selected),
                               ),
                       ),
@@ -107,8 +110,11 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     );
   }
 
-  void _openPage(BuildContext context, DiscoveredCamera cam) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CameraDetailPage(camera: cam)));
+  void _openPage(BuildContext context, DiscoveredCamera cam) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry),
+    ),
+  );
 
   Widget _searchPanel(BuildContext context, {required bool fill}) {
     final theme = Theme.of(context);
@@ -198,16 +204,30 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     final theme = Theme.of(context);
     final header = Row(
       children: [
-        Flexible(child: Text('Appareils détectés', style: theme.textTheme.titleLarge)),
-        const SizedBox(width: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          decoration: BoxDecoration(color: DashTheme.greenTint, borderRadius: BorderRadius.circular(20)),
-          child: Text(
-            '${c.cameras.length}',
-            style: theme.textTheme.titleMedium?.copyWith(color: DashTheme.greenDark, fontWeight: FontWeight.w700),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(child: Text('Appareils détectés', style: theme.textTheme.titleLarge)),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                decoration: BoxDecoration(color: DashTheme.greenTint, borderRadius: BorderRadius.circular(20)),
+                child: Text(
+                  '${c.cameras.length}',
+                  style: theme.textTheme.titleMedium?.copyWith(color: DashTheme.greenDark, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
           ),
         ),
+        if (widget.registry != null && c.cameras.isNotEmpty)
+          IconButton(
+            key: const Key('saveAll'),
+            tooltip: 'Tout enregistrer dans un projet',
+            visualDensity: VisualDensity.compact,
+            onPressed: c.running ? null : () => widget.registry!.save(context, c.cameras),
+            icon: const Icon(Icons.create_new_folder_outlined),
+          ),
       ],
     );
     final items = [

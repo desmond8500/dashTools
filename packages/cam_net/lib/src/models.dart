@@ -195,6 +195,15 @@ class DiscoveredCamera {
     other.evidence.forEach((k, v) => evidence.putIfAbsent(k, () => v));
   }
 
+  /// Reporte la configuration réseau lue ou écrite sur l'appareil (sauf l'IP,
+  /// qui reste celle par laquelle on le joint).
+  void applyNetwork(NetworkConfig? net) {
+    if (net == null) return;
+    subnetMask = net.subnetMask;
+    gateway = net.gateway;
+    dhcp = net.dhcp;
+  }
+
   /// URL de base HTTP(S) pour ISAPI et les CGI Dahua.
   Uri get baseUri => httpPort == null && httpsPort != null
       ? Uri(scheme: 'https', host: ip, port: httpsPort)

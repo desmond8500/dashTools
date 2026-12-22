@@ -5,6 +5,7 @@ Boîte à outils multifonction (Windows, macOS, Linux, Android, iOS) de l'écosy
 Modules :
 
 - **Caméras** : détecter et reconfigurer les caméras **Hikvision**, **Honeywell**, **Dahua** et **Imou** sur n'importe quelle plage réseau ;
+- **Projets** : garder les appareils de chaque site dans des projets et sous-projets, avec leurs caractéristiques et leurs mots de passe chiffrés ;
 - **Réseau** : modifier l'adresse IP des cartes réseau du PC, basculer DHCP / statique, appliquer des profils prédéfinis ;
 - **Mises à jour** : DashTools vérifie les nouvelles versions publiées sur GitHub et s'installe tout seul sous Windows.
 
@@ -34,6 +35,8 @@ apps/dashtools          App Flutter (enregistre les modules dans le shell)
 packages/dash_core      Shell commun : contrat DashModule, navigation adaptative, thème
 packages/module_cameras Module Caméras (interface Flutter)
 packages/cam_net        Moteur réseau pur Dart : découverte + clients ISAPI / CGI Dahua / ONVIF
+packages/module_projects Module Projets (interface Flutter)
+packages/project_store  Pur Dart : projets, appareils et coffre des mots de passe (projects.json)
 packages/module_network Module Réseau (interface Flutter)
 packages/dash_update    Mises à jour depuis les GitHub Releases (vérification, bannière, installation Windows)
 packages/net_config     Pur Dart : lecture / écriture IPv4 des cartes (netsh, nmcli, networksetup) + profils
@@ -78,6 +81,25 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 - Le multicast ne traverse pas les routeurs : pour un autre sous-réseau, utiliser le scan de plage (la caméra doit déjà avoir une IP joignable).
 - iOS : la réception multicast (SADP / WS-Discovery) demande l'entitlement `com.apple.developer.networking.multicast`, à demander à Apple. Le scan de plage fonctionne sans.
 - Android : un `MulticastLock` est pris automatiquement par `MainActivity`.
+
+## Module Projets
+
+![Projets](docs/capture-projets.png)
+
+- **Projets et sous-projets** sur autant de niveaux que voulu (site, bâtiment, étage...), à renommer, déplacer ou supprimer. Supprimer un projet supprime aussi ses sous-projets et leurs appareils.
+- **Appareils** : caméra, enregistreur, switch, routeur, PC... avec marque, modèle, numéro de série, MAC, firmware, emplacement, réseau, ports, utilisateur, mot de passe, notes et caractéristiques libres (« VLAN », « Port switch »...).
+- **Depuis la page Caméras** : « Enregistrer dans un projet » sur une caméra (avec les identifiants si la connexion a réussi), ou l'icône dossier au-dessus de la liste pour enregistrer toutes les caméras trouvées. Une caméra déjà présente dans le projet (même MAC, sinon même numéro de série, sinon même IP) est mise à jour, pas dupliquée.
+- **« Configurer »** ouvre la fiche de la caméra avec ses identifiants, puis reporte la nouvelle IP dans le projet. Quand un mot de passe est changé depuis DashTools, l'app propose de le mettre à jour dans le projet.
+- Recherche dans tous les projets.
+
+### Mots de passe
+
+Au premier mot de passe enregistré, DashTools demande de choisir un **mot de passe maître**. Il n'est écrit nulle part : en cas d'oubli, on ne peut que repartir avec un coffre vide (les projets et appareils sont conservés). Le coffre se reverrouille après 10 minutes sans utilisation.
+
+- Chaque mot de passe est chiffré en AES-256-GCM avec une clé aléatoire, elle-même chiffrée par une clé dérivée du mot de passe maître (Argon2id, 64 Mio, 3 passes).
+- **Seuls les mots de passe sont chiffrés** : noms, adresses IP, utilisateurs et notes sont lisibles dans le fichier. Ne pas écrire de mot de passe dans les notes.
+- Fichier : `projects.json`, à côté de `network_profiles.json` (`%APPDATA%\DashTools` sous Windows). Le copier suffit pour le sauvegarder ou changer de PC, avec le même mot de passe maître.
+- Un mot de passe copié est effacé du presse-papiers après 30 secondes.
 
 ## Module Réseau
 
@@ -140,6 +162,8 @@ Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123
 ```bash
 cd packages/cam_net && dart test            # moteur réseau (faux serveurs ISAPI, ONVIF, SADP, WS-Discovery)
 cd packages/module_cameras && flutter test  # interface
+cd packages/project_store && dart test     # projets et chiffrement
+cd packages/module_projects && flutter test # interface du module Projets
 cd packages/net_config && dart test         # commandes netsh / nmcli / networksetup (faux exécuteur)
 cd packages/module_network && flutter test  # interface du module Réseau
 ```

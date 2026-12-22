@@ -3,12 +3,27 @@ import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera_panel.dart' show activationHint, imouLoginHint;
+import 'camera_registry.dart';
 
 /// Connexion à une caméra et reconfiguration.
 class CameraDetailPage extends StatefulWidget {
-  const CameraDetailPage({super.key, required this.camera, this.configuratorFactory});
+  const CameraDetailPage({
+    super.key,
+    required this.camera,
+    this.registry,
+    this.username,
+    this.password,
+    this.protocol,
+    this.configuratorFactory,
+  });
 
   final DiscoveredCamera camera;
+  final CameraRegistry? registry;
+
+  /// Identifiants déjà connus (caméra enregistrée dans un projet).
+  final String? username;
+  final String? password;
+  final ManagementProtocol? protocol;
 
   /// Injectable pour les tests.
   final CameraConfigurator Function(DiscoveredCamera, String user, String pass, ManagementProtocol)?
@@ -19,8 +34,8 @@ class CameraDetailPage extends StatefulWidget {
 }
 
 class _CameraDetailPageState extends State<CameraDetailPage> {
-  final _user = TextEditingController(text: 'admin');
-  final _pass = TextEditingController();
+  late final _user = TextEditingController(text: widget.username ?? 'admin');
+  late final _pass = TextEditingController(text: widget.password);
   final _ip = TextEditingController();
   final _mask = TextEditingController();
   final _gw = TextEditingController();
@@ -34,6 +49,9 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
   late ManagementProtocol _protocol;
   CameraConfigurator? _conf;
   bool _dhcp = false;
+
+  /// Mot de passe changé depuis la connexion.
+  String? _savedPassword;
   bool _busy = false;
   bool _obscure = true;
 
@@ -42,7 +60,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
   @override
   void initState() {
     super.initState();
-    _protocol = CameraConfigurator(cam, username: '', password: '').protocol;
+    _protocol = widget.protocol ?? CameraConfigurator(cam, username: '', password: '').protocol;
     _ip.text = cam.ip;
     _mask.text = cam.subnetMask ?? '';
     _gw.text = cam.gateway ?? '';
@@ -100,6 +118,8 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
       if (!mounted) return;
       setState(() {
         _conf = conf;
+        _savedPassword = null;
+        cam.applyNetwork(net);
         if (net != null) {
           _ip.text = net.ip;
           _mask.text = net.subnetMask;
@@ -123,7 +143,25 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
   Widget build(BuildContext context) {
     final connected = _conf != null;
     return Scaffold(
-      appBar: AppBar(title: Text('${cam.vendor.label} · ${cam.ip}')),
+      appBar: AppBar(
+        title: Text('${cam.vendor.label} · ${cam.ip}'),
+        actions: [
+          if (widget.registry != null)
+            IconButton(
+              key: const Key('saveToProject'),
+              tooltip: 'Enregistrer dans un projet',
+              onPressed: () => widget.registry!.save(
+                context,
+                [cam],
+                username: _conf?.username ?? '',
+                password: _savedPassword ?? _conf?.password ?? '',
+                protocol: _conf?.protocol,
+              ),
+              icon: const Icon(Icons.create_new_folder_outlined),
+            ),
+          const SizedBox(width: 12),
+        ],
+      ),
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(
@@ -286,16 +324,16 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
           return;
         }
         await _run('Réseau', (c) async {
-          final reboot = await c.setNetwork(
-            NetworkConfig(
-              ip: _ip.text.trim(),
-              subnetMask: _mask.text.trim(),
-              gateway: _gw.text.trim().isEmpty ? null : _gw.text.trim(),
-              dhcp: _dhcp,
-              primaryDns: _dns1.text.trim().isEmpty ? null : _dns1.text.trim(),
-              secondaryDns: _dns2.text.trim().isEmpty ? null : _dns2.text.trim(),
-            ),
+          final cfg = NetworkConfig(
+            ip: _ip.text.trim(),
+            subnetMask: _mask.text.trim(),
+            gateway: _gw.text.trim().isEmpty ? null : _gw.text.trim(),
+            dhcp: _dhcp,
+            primaryDns: _dns1.text.trim().isEmpty ? null : _dns1.text.trim(),
+            secondaryDns: _dns2.text.trim().isEmpty ? null : _dns2.text.trim(),
           );
+          final reboot = await c.setNetwork(cfg);
+          cam.applyNetwork(cfg);
           if (!_dhcp) cam.ip = _ip.text.trim();
           return reboot ? 'Réseau enregistré : redémarrage nécessaire' : 'Réseau enregistré';
         });
@@ -330,11 +368,17 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
         if (p != _newPass2.text) return _snack('Les mots de passe ne correspondent pas', error: true);
         final err = passwordIssue(p, vendor: cam.vendor);
         if (err != null) return _snack(err, error: true);
+        var changed = false;
         await _run('Mot de passe', (c) async {
           await c.changePassword(p);
+          changed = true;
+          _savedPassword = p;
           _pass.text = p;
           return 'Mot de passe changé (reconnectez-vous avec le nouveau)';
         });
+        // Sinon le projet garderait un mot de passe qui ne marche plus.
+        if (!changed || !context.mounted) return;
+        await widget.registry?.passwordChanged(context, cam, _conf?.username ?? '', p);
       }),
     ]);
   }

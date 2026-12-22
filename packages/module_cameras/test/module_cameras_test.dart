@@ -117,4 +117,59 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(sim.close);
   });
+
+  testWidgets('changement de mot de passe signalé aux projets', (tester) async {
+    HttpOverrides.global = null;
+    final sim = (await tester.runAsync(FakeCamera.start))!;
+    final registry = _Registry();
+    final cam = DiscoveredCamera(
+      ip: '127.0.0.1',
+      httpPort: sim.port,
+      vendor: Vendor.hikvision,
+      protocols: {ManagementProtocol.isapi},
+    );
+    await tester.binding.setSurfaceSize(const Size(900, 3000));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CameraDetailPage(camera: cam, registry: registry, username: 'admin', password: 'Initial123'),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('connect')));
+    final field = find.widgetWithText(TextField, 'Nouveau mot de passe');
+    for (var i = 0; i < 40 && field.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    await tester.enterText(field, 'Nouveau456');
+    await tester.enterText(find.widgetWithText(TextField, 'Confirmer'), 'Nouveau456');
+    final card = find.ancestor(of: field, matching: find.byType(Card));
+    await tester.tap(find.descendant(of: card, matching: find.text('Appliquer')));
+    for (var i = 0; i < 40 && registry.changed == null; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(registry.changed, ('admin', 'Nouveau456'));
+    await tester.tap(find.byKey(const Key('saveToProject')));
+    expect(registry.saved, ('admin', 'Nouveau456'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(sim.close);
+  });
+}
+
+class _Registry implements CameraRegistry {
+  (String, String)? changed;
+  (String, String)? saved;
+
+  @override
+  Future<void> passwordChanged(BuildContext context, DiscoveredCamera camera, String username, String password) async =>
+      changed = (username, password);
+
+  @override
+  Future<void> save(
+    BuildContext context,
+    List<DiscoveredCamera> cameras, {
+    String username = '',
+    String password = '',
+    ManagementProtocol? protocol,
+  }) async => saved = (username, password);
 }

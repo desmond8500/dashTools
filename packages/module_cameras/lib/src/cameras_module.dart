@@ -1,14 +1,18 @@
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'camera_registry.dart';
 import 'discovery_controller.dart';
 import 'discovery_page.dart';
 
 class CamerasModule extends DashModule {
-  CamerasModule({DiscoveryController? controller}) : controller = controller ?? DiscoveryController();
+  CamerasModule({DiscoveryController? controller, this.registry}) : controller = controller ?? DiscoveryController();
 
   /// Conservé entre les changements d'onglet pour garder les résultats.
   final DiscoveryController controller;
+
+  /// Enregistrement dans les projets ; boutons masqués si `null`.
+  final CameraRegistry? registry;
 
   @override
   String get id => 'cameras';
@@ -32,5 +36,5 @@ class CamerasModule extends DashModule {
   ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'module_cameras');
 
   @override
-  Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller);
+  Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller, registry: registry);
 }

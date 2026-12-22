@@ -116,10 +116,11 @@ Chaque module a une **illustration** (`DashModule.illustration`, image 3D douce 
 | Illustration | Module | Accent | Icône Material | Bouton de l'accueil |
 | --- | --- | --- | --- | --- |
 | <img src="charte/illustration-cameras.png" width="160"> | Caméras | ![](charte/module-cameras.png) | `videocam_outlined` | Rechercher des caméras |
+| <img src="charte/illustration-projets.png" width="160"> | Projets | ![](charte/module-projets.png) | `folder_outlined` | Ouvrir les projets |
 | <img src="charte/illustration-reseau.png" width="160"> | Réseau | ![](charte/module-reseau.png) | `lan_outlined` | Gérer le réseau |
 | <img src="charte/illustration-mises-a-jour.png" width="160"> | Mises à jour | ![](charte/module-mises-a-jour.png) | `system_update_alt` | Vérifier les mises à jour |
 
-Les illustrations sont dans `packages/<module>/assets/illustration.png` (environ 410 × 262 px, ratio 1,57). Pour un nouveau module : une illustration dans le même style (objet 3D arrondi, fond pastel de sa couleur avec une vague plus claire), une couleur distincte des autres (par exemple rose `#EC4899` ou orange `#F97316`), un verbe d'action pour le bouton, une description courte pour le mobile (`shortDescription`).
+Les illustrations sont dans `packages/<module>/assets/illustration.png` (environ 410 × 262 px, ratio 1,57). Pour un nouveau module : une illustration dans le même style (objet 3D arrondi, fond pastel de sa couleur avec une vague plus claire), une couleur distincte des autres (par exemple rose `#EC4899`), un verbe d'action pour le bouton, une description courte pour le mobile (`shortDescription`).
 
 ## 5. Typographie
 
@@ -247,7 +248,7 @@ Ces maquettes font foi pour le dessin des pages. Les captures montrent le rendu 
 | --- | --- |
 | ![Maquette accueil desktop](maquettes/accueil-desktop.png) | ![Accueil desktop](capture-accueil.png) |
 
-Titre « Accueil », bandeau réseau, intertitre « Outils », trois cartes d'outil avec illustration et bouton d'action.
+Titre « Accueil », bandeau réseau, intertitre « Outils », une carte par outil avec illustration et bouton d'action.
 
 ### Accueil, mobile
 

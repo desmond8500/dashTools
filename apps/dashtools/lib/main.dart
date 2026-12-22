@@ -3,6 +3,7 @@ import 'package:dash_update/dash_update.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
 import 'package:module_network/module_network.dart';
+import 'package:module_projects/module_projects.dart';
 
 void main() => runApp(DashToolsApp());
 
@@ -14,11 +15,19 @@ class DashToolsApp extends StatelessWidget {
   final UpdateController updates;
   final bool checkUpdatesOnStart;
 
+  /// Appareils enregistrés, partagés entre les modules Projets et Caméras.
+  late final projects = ProjectsController();
+
   /// Ajouter ici les prochains modules.
   /// Version affichée dans la barre latérale.
   late final Future<String> version = updates.loadCurrent().then((v) => 'v$v');
 
-  late final List<DashModule> modules = [CamerasModule(), NetworkModule(), UpdatesModule(updates)];
+  late final List<DashModule> modules = [
+    CamerasModule(registry: ProjectCameraRegistry(projects)),
+    ProjectsModule(controller: projects),
+    NetworkModule(),
+    UpdatesModule(updates),
+  ];
 
   @override
   Widget build(BuildContext context) => MaterialApp(

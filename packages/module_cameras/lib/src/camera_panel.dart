@@ -5,6 +5,8 @@ import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'camera_registry.dart';
+
 /// Que faire d'une caméra neuve, sans mot de passe.
 String activationHint(Vendor v) =>
     'Cette caméra n\'est pas activée : activez-la d\'abord avec '
@@ -22,10 +24,11 @@ const imouLoginHint =
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]).
 class CameraPanel extends StatefulWidget {
-  const CameraPanel({super.key, required this.camera, this.onMore, this.configuratorFactory});
+  const CameraPanel({super.key, required this.camera, this.onMore, this.registry, this.configuratorFactory});
 
   final DiscoveredCamera camera;
   final VoidCallback? onMore;
+  final CameraRegistry? registry;
 
   /// Injectable pour les tests.
   final CameraConfigurator Function(DiscoveredCamera, String user, String pass)? configuratorFactory;
@@ -106,6 +109,7 @@ class _CameraPanelState extends State<CameraPanel> {
       setState(() {
         _conf = conf;
         _net = net;
+        cam.applyNetwork(net);
         _reset();
       });
       _startLive();
@@ -185,6 +189,7 @@ class _CameraPanelState extends State<CameraPanel> {
               );
         final reboot = await conf.setNetwork(cfg);
         _net = cfg;
+        cam.applyNetwork(cfg);
         if (!_dhcp) cam.ip = cfg.ip;
         done.add(reboot ? 'réseau (redémarrage nécessaire)' : 'réseau');
       }
@@ -257,9 +262,29 @@ class _CameraPanelState extends State<CameraPanel> {
               children: [
                 _preview(context, connected),
                 const SizedBox(height: 10),
-                Text(
-                  [cam.vendor.label, if (cam.model != null) cam.model!].join(' · '),
-                  style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      [cam.vendor.label, if (cam.model != null) cam.model!].join(' · '),
+                      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    if (widget.registry != null)
+                      TextButton.icon(
+                        key: const Key('panelSaveToProject'),
+                        onPressed: () => widget.registry!.save(
+                          context,
+                          [cam],
+                          // Identifiants vérifiés par la caméra uniquement.
+                          username: _conf?.username ?? '',
+                          password: _conf?.password ?? '',
+                          protocol: _conf?.protocol,
+                        ),
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: const Text('Enregistrer dans un projet'),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 if (!connected) ..._login(context) else ..._form(context),
@@ -268,7 +293,10 @@ class _CameraPanelState extends State<CameraPanel> {
           ),
           if (connected) ...[
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 if (widget.onMore != null)
                   TextButton.icon(
@@ -276,7 +304,6 @@ class _CameraPanelState extends State<CameraPanel> {
                     icon: const Icon(Icons.tune),
                     label: const Text('Plus de réglages'),
                   ),
-                const Spacer(),
                 OutlinedButton(
                   onPressed: () => setState(_reset),
                   style: OutlinedButton.styleFrom(
@@ -287,7 +314,6 @@ class _CameraPanelState extends State<CameraPanel> {
                   ),
                   child: const Text('Annuler'),
                 ),
-                const SizedBox(width: 12),
                 FilledButton(
                   key: const Key('panelSave'),
                   onPressed: _save,
@@ -373,8 +399,7 @@ class _CameraPanelState extends State<CameraPanel> {
   List<Widget> _login(BuildContext context) => [
     if (cam.activated == false)
       Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(activationHint(cam.vendor))),
-    if (cam.vendor == Vendor.imou)
-      const Padding(padding: EdgeInsets.only(bottom: 12), child: Text(imouLoginHint)),
+    if (cam.vendor == Vendor.imou) const Padding(padding: EdgeInsets.only(bottom: 12), child: Text(imouLoginHint)),
     _row([
       _field('Utilisateur', _user),
       _field('Mot de passe', _pass, key: const Key('panelPassword'), password: true),
