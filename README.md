@@ -162,6 +162,10 @@ IPv4 uniquement pour l'instant.
 
 ## Navigateur IE
 
+![Navigateur IE](docs/capture-navigateur-ie.png)
+
+![Fenêtre du navigateur](docs/capture-navigateur-ie-fenetre.png)
+
 Windows uniquement. Ouvre l'interface web des appareils qui ne marchent plus dans Edge ou Chrome, depuis la page **Navigateur IE**, le bouton **Interface web (IE)** d'une caméra ou d'un appareil de projet, ou un raccourci `dashtools.exe --web 192.168.1.64`.
 
 La page s'affiche dans une fenêtre à part, `DashToolsWeb.exe` : c'est le contrôle WebBrowser (MSHTML) toujours présent dans Windows 10 et 11, réglé en mode IE7, 8, 9, 10 ou 11. Le programme est en **32 bits**, car les plugins ActiveX des vieux appareils n'existent presque jamais en 64 bits. Il est compilé pendant le build Windows par le `csc.exe` de .NET Framework 4, livré avec Windows, et copié dans `%LOCALAPPDATA%\DashTools\web` au premier usage.

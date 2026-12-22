@@ -90,11 +90,6 @@ jobs:
           $env:WEB_IE_SHOTS = "$env:RUNNER_TEMP\captures"
           New-Item -ItemType Directory -Force $env:WEB_IE_SHOTS | Out-Null
           dart test test/windows_live_test.dart
-      - name: TEMP captures
-        if: always()
-        shell: pwsh
-        run: |
-          Get-ChildItem "$env:RUNNER_TEMP\captures" | ForEach-Object { "SHOT $($_.Name)"; $b=[Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)); for($i=0;$i -lt $b.Length;$i+=4000){ 'B64 ' + $b.Substring($i,[Math]::Min(4000,$b.Length-$i)) } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
