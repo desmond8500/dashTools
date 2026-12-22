@@ -154,9 +154,96 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(sim.close);
   });
+
+  testWidgets('liste : nom de la caméra, sinon nom du projet, sinon IP', (tester) async {
+    final registry = _Registry()..names['aa'] = 'Portail (projet)';
+    final c = DiscoveryController()
+      ..rangesText = '10.0.0.0/24'
+      ..cameras = [
+        DiscoveredCamera(ip: '10.0.0.1', vendor: Vendor.dahua, model: 'SD49225XA', name: 'Quai de livraison'),
+        DiscoveredCamera(ip: '10.0.0.2', vendor: Vendor.hikvision, mac: 'aa', name: 'IP CAMERA'),
+        DiscoveredCamera(ip: '10.0.0.3', vendor: Vendor.hikvision),
+      ];
+    await tester.binding.setSurfaceSize(const Size(900, 900));
+    await tester.pumpWidget(MaterialApp(home: DiscoveryPage(controller: c, registry: registry)));
+    expect(find.text('Quai de livraison'), findsOneWidget);
+    expect(find.textContaining('10.0.0.1 · Dahua · SD49225XA'), findsOneWidget);
+    expect(find.text('Portail (projet)'), findsOneWidget);
+    expect(find.text('10.0.0.3'), findsOneWidget);
+    registry.names['aa'] = 'Entrée';
+    registry.changes.value++;
+    await tester.pump();
+    expect(find.text('Entrée'), findsOneWidget);
+  });
+
+  testWidgets('PTZ : maintien, relâchement, onglet quitté et position', (tester) async {
+    HttpOverrides.global = null;
+    final sim = (await tester.runAsync(FakeCamera.start))!;
+    final cam = DiscoveredCamera(ip: '127.0.0.1', httpPort: sim.port, protocols: {ManagementProtocol.isapi});
+    Future<void> until(bool Function() ok) async {
+      for (var i = 0; i < 60 && !ok(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(ok(), isTrue);
+    }
+
+    var changed = 0;
+    await tester.binding.setSurfaceSize(const Size(360, 1400)); // le plus étroit
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CameraPanel(camera: cam, onChanged: () => changed++),
+        ),
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('panelPassword')), 'Initial123');
+    await tester.tap(find.byKey(const Key('panelConnect')));
+    await until(() => find.byKey(const Key('panelTab2')).evaluate().isNotEmpty);
+    expect(changed, 1);
+    await tester.tap(find.byKey(const Key('panelTab2')));
+    await tester.pump();
+
+    final moves = sim.ptz!.moves;
+    final press = await tester.startGesture(tester.getCenter(find.byKey(const Key('ptz:-1,1,0'))));
+    await until(() => moves.isNotEmpty);
+    expect(moves.single, const PtzMove(pan: -0.5, tilt: 0.5));
+    await press.moveBy(const Offset(0, 200)); // le doigt glisse hors du bouton
+    await press.up();
+    await until(() => moves.last.isStop);
+
+    await until(() => find.text('Choisir une position').evaluate().isNotEmpty);
+    await tester.tap(find.byType(DropdownButtonFormField<PtzPreset>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parking').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ptzGoto')));
+    await until(() => sim.ptz!.lastGoto == '2');
+
+    // Onglet quitté bouton enfoncé : la caméra s'arrête.
+    await tester.startGesture(tester.getCenter(find.byKey(const Key('ptz:0,0,1'))));
+    await until(() => moves.last.zoom == 0.5);
+    await tester.tap(find.byKey(const Key('panelTab0')), pointer: 9);
+    await tester.pump();
+    await until(() => moves.last.isStop);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(sim.close);
+  });
 }
 
 class _Registry implements CameraRegistry {
+  final names = <String, String>{};
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  final ValueNotifier<int> changes = ValueNotifier(0);
+
+  @override
+  String? savedName(DiscoveredCamera camera) => names[camera.mac];
+
   (String, String)? changed;
   (String, String)? saved;
 

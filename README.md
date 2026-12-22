@@ -73,6 +73,24 @@ Authentification HTTP Digest (MD5 / SHA-256) ou Basic, WS-Security UsernameToken
 
 **Imou** : se connecter avec `admin` et le *code de sécurité* imprimé sur l'étiquette de la caméra. Le protocole est ONVIF s'il est annoncé, sinon CGI, avec repli automatique sur l'autre depuis le panneau de détails.
 
+### Nom dans la liste
+
+Chaque ligne affiche le nom de la caméra, sinon le nom sous lequel elle est enregistrée dans un projet (même MAC ou numéro de série), sinon son adresse IP. Les noms d'usine (« IP CAMERA », marque et modèle répétés) sont ignorés. Dahua et Imou annoncent leur nom pendant la recherche ; **Hikvision ne le donne qu'après connexion**.
+
+### Commande PTZ
+
+![PTZ](docs/capture-camera-ptz.png)
+
+Pour une caméra motorisée, un onglet **PTZ** apparaît après connexion (une carte sur la fiche complète) : huit directions, zoom, vitesse, positions enregistrées (y aller, en ajouter une). La caméra bouge tant que le bouton est maintenu ; l'arrêt est envoyé au relâchement, au changement d'onglet et à la fermeture de la fiche, et répété s'il échoue.
+
+| Protocole | Détection | Mouvement |
+|---|---|---|
+| ISAPI | `/ISAPI/PTZCtrl/channels/1/capabilities` | `.../continuous`, `.../presets` |
+| CGI Dahua | `ptz.cgi?action=getCurrentProtocolCaps` (canal 1, sinon 0) | `ptz.cgi?action=start` / `stop` |
+| ONVIF | service PTZ et profil avec `PTZConfiguration` | `ContinuousMove` / `Stop`, `GetPresets`... |
+
+Canal 1 uniquement : les caméras derrière un enregistreur ne sont pas pilotées. Testé sur caméras simulées.
+
 ### Limites actuelles
 
 - Dahua et Imou n'ont été testées que sur caméras simulées ; certains modèles Imou (sur batterie notamment) n'ont aucune interface locale. L'initialisation d'une caméra neuve se fait avec ConfigTool ou Imou Life.
@@ -155,7 +173,7 @@ flutter run -d windows   # ou macos, linux, android, ios
 cd packages/cam_net && dart run tool/simulator.dart      # ajouter « 4 » sous Linux pour 4 caméras
 ```
 
-Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` (ou `127.0.0.1-4` : la 3e est une Dahua, la 4e une Imou) puis ouvrir la caméra trouvée.
+Une caméra Hikvision simulée répond sur `127.0.0.1:8080` (admin / `Initial123`). Dans l'app, scanner `127.0.0.1` (ou `127.0.0.1-4` : la 3e est une Dahua, la 4e une Imou ; la 1re et la 4e sont motorisées) puis ouvrir la caméra trouvée.
 
 ### Tests
 

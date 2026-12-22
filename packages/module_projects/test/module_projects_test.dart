@@ -115,6 +115,10 @@ void main() {
     expect(c.hasVault, isFalse, reason: 'pas de mot de passe maître sans mot de passe à enregistrer');
     await until(t, () => !seen(find.byKey(const Key('cameraSave'))));
 
+    expect(registry.savedName(cam), c.devices.single.name);
+    // Même adresse sur un autre site, sans MAC ni numéro de série : pas de nom.
+    expect(registry.savedName(DiscoveredCamera(ip: '10.0.0.5')), isNull);
+
     cam.ip = '10.0.0.9';
     registry.save(context, [cam]);
     await until(t, () => seen(find.text('Mettre à jour')));

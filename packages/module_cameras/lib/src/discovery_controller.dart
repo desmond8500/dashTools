@@ -24,6 +24,11 @@ class DiscoveryController extends ChangeNotifier {
   String? error;
   List<String> warnings = const [];
 
+  /// Noms lus après connexion (une recherche ne les donne pas toujours), par MAC ou numéro de série.
+  final _names = <String, String>{};
+
+  static List<String> _ids(DiscoveredCamera cam) => [?cam.normalizedMac, ?cam.serialNumber];
+
   DiscoveryService? _service;
   StreamSubscription<DiscoverySnapshot>? _sub;
 
@@ -62,6 +67,13 @@ class DiscoveryController extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    for (final cam in cameras) {
+      final name = cam.displayName;
+      if (name == null) continue;
+      for (final id in _ids(cam)) {
+        _names[id] = name;
+      }
+    }
     running = true;
     cameras = const [];
     progress = null;
@@ -82,6 +94,9 @@ class DiscoveryController extends ChangeNotifier {
         .listen(
           (snap) {
             cameras = snap.cameras;
+            for (final cam in cameras.where((c) => c.displayName == null)) {
+              cam.name = _ids(cam).map((id) => _names[id]).nonNulls.firstOrNull ?? cam.name;
+            }
             progress = snap.scanProgress;
             warnings = snap.errors;
             running = snap.running;

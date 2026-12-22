@@ -120,6 +120,12 @@ class DahuaCgiClient {
 
   Future<void> reboot() => _command('magicBox.cgi', 'reboot');
 
+  /// Accès direct à un CGI de lecture (`clé=valeur`) ou de commande (`OK`).
+  Future<Map<String, String>> query(String cgi, String action, [Map<String, String> params = const {}]) async =>
+      parseKeyValues(await _get(cgi, action, params));
+  Future<void> command(String cgi, String action, [Map<String, String> params = const {}]) =>
+      _command(cgi, action, params);
+
   /// Lignes `clé=valeur` ; le préfixe `table.` de `getConfig` est retiré.
   static Map<String, String> parseKeyValues(String body) {
     final out = <String, String>{};

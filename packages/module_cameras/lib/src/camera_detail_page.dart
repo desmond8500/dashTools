@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera_panel.dart' show activationHint, imouLoginHint;
 import 'camera_registry.dart';
+import 'ptz_control.dart';
+import 'snapshot_feed.dart';
 
 /// Connexion à une caméra et reconfiguration.
 class CameraDetailPage extends StatefulWidget {
@@ -48,6 +52,8 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
 
   late ManagementProtocol _protocol;
   CameraConfigurator? _conf;
+  PtzController? _ptz;
+  SnapshotFeed? _ptzFeed;
   bool _dhcp = false;
 
   /// Mot de passe changé depuis la connexion.
@@ -67,8 +73,26 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
     _name.text = cam.name ?? '';
   }
 
+  /// À appeler avant de fermer ou remplacer [_conf].
+  void _clearPtz() {
+    _ptzFeed?.dispose();
+    _ptzFeed = null;
+    _ptz = null;
+  }
+
+  /// Carte PTZ affichée si la caméra se dit motorisée.
+  Future<void> _detectPtz(CameraConfigurator conf) async {
+    final ptz = await conf.ptz();
+    if (!mounted || ptz == null || conf != _conf) return;
+    setState(() {
+      _ptz = ptz;
+      _ptzFeed = SnapshotFeed(conf)..addListener(() => setState(() {}));
+    });
+  }
+
   @override
   void dispose() {
+    _clearPtz();
     _conf?.close();
     for (final c in [_user, _pass, _ip, _mask, _gw, _dns1, _dns2, _newPass, _newPass2, _name, _ntp]) {
       c.dispose();
@@ -100,6 +124,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
   }
 
   Future<void> _connect() async {
+    setState(_clearPtz);
     _conf?.close();
     final f =
         widget.configuratorFactory ??
@@ -115,7 +140,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
       } on CameraException {
         net = null;
       }
-      if (!mounted) return;
+      if (!mounted) return conf.close();
       setState(() {
         _conf = conf;
         _savedPassword = null;
@@ -130,6 +155,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
         }
         _name.text = cam.name ?? _name.text;
       });
+      unawaited(_detectPtz(conf));
       _snack('Connecté à ${cam.ip}');
     } on CameraException catch (e) {
       conf.close();
@@ -144,7 +170,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
     final connected = _conf != null;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${cam.vendor.label} · ${cam.ip}'),
+        title: Text(cam.displayName ?? '${cam.vendor.label} · ${cam.ip}'),
         actions: [
           if (widget.registry != null)
             IconButton(
@@ -173,7 +199,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                 minColumnWidth: 380,
                 maxColumns: connected ? 3 : 2,
                 // Hauteurs relatives estimées, pour équilibrer les colonnes.
-                weights: connected ? const [2, 2.5, 3.5, 2.5, 1.5, 1.5, 1] : const [2, 2.5],
+                weights: connected ? [2, 2.5, if (_ptz != null) 5, 3.5, 2.5, 1.5, 1.5, 1] : const [2, 2.5],
                 children: [
                   _infoCard(context),
                   _section(context, 'Connexion', [
@@ -191,6 +217,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                       selected: {_protocol},
                       onSelectionChanged: (s) => setState(() {
                         _protocol = s.first;
+                        _clearPtz();
                         _conf?.close();
                         _conf = null;
                       }),
@@ -220,6 +247,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                     ),
                   ]),
                   if (connected) ...[
+                    if (_ptz case final ptz?) _ptzCard(context, ptz),
                     _networkCard(context),
                     _passwordCard(context),
                     _section(context, 'Nom de l\'appareil', [
@@ -227,6 +255,7 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
                       _apply(
                         () => _run('Nom', (c) async {
                           await c.setName(_name.text.trim());
+                          if (mounted) setState(() => cam.name = _name.text.trim());
                           return null;
                         }),
                       ),
@@ -266,6 +295,8 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
 
   Widget _infoCard(BuildContext context) {
     final rows = <(String, String?)>[
+      ('Nom', cam.displayName),
+      ('Adresse IP', cam.ip),
       ('Marque', cam.vendor.label),
       ('Modèle', cam.model),
       ('N° de série', cam.serialNumber),
@@ -295,6 +326,23 @@ class _CameraDetailPageState extends State<CameraDetailPage> {
               ],
             ),
           ),
+    ]);
+  }
+
+  Widget _ptzCard(BuildContext context, PtzController ptz) {
+    final image = _ptzFeed?.image;
+    return _section(context, 'Orientation et zoom (PTZ)', [
+      if (image != null) ...[
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: AspectRatio(
+            aspectRatio: 16 / 9,
+            child: Image.memory(image, fit: BoxFit.cover, gaplessPlayback: true),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      PtzControl(ptz: ptz, onActivity: _ptzFeed?.boost),
     ]);
   }
 

@@ -1,11 +1,12 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera_registry.dart';
+import 'ptz_control.dart';
+import 'snapshot_feed.dart';
 
 /// Que faire d'une caméra neuve, sans mot de passe.
 String activationHint(Vendor v) =>
@@ -24,10 +25,13 @@ const imouLoginHint =
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
 /// sur la fiche complète ([onMore]).
 class CameraPanel extends StatefulWidget {
-  const CameraPanel({super.key, required this.camera, this.onMore, this.registry, this.configuratorFactory});
+  const CameraPanel({super.key, required this.camera, this.onMore, this.onChanged, this.registry, this.configuratorFactory});
 
   final DiscoveredCamera camera;
   final VoidCallback? onMore;
+
+  /// Infos de la caméra complétées ou modifiées (nom, adresse...).
+  final VoidCallback? onChanged;
   final CameraRegistry? registry;
 
   /// Injectable pour les tests.
@@ -50,12 +54,12 @@ class _CameraPanelState extends State<CameraPanel> {
 
   CameraConfigurator? _conf;
   NetworkConfig? _net;
-  Uint8List? _image;
-  Timer? _live;
+  SnapshotFeed? _feed;
+  PtzController? _ptz;
   bool _busy = false;
   bool _obscure = true;
   bool _dhcp = false;
-  int _tab = 0; // 0 = Général, 1 = Paramètres avancés
+  int _tab = 0; // 0 = Général, 1 = Paramètres avancés, 2 = PTZ
 
   DiscoveredCamera get cam => widget.camera;
 
@@ -67,7 +71,7 @@ class _CameraPanelState extends State<CameraPanel> {
 
   @override
   void dispose() {
-    _live?.cancel();
+    _feed?.dispose();
     _conf?.close();
     for (final c in [_user, _pass, _name, _ip, _mask, _gw, _port, _rtsp, _https]) {
       c.dispose();
@@ -111,8 +115,11 @@ class _CameraPanelState extends State<CameraPanel> {
         _net = net;
         cam.applyNetwork(net);
         _reset();
+        _feed?.dispose();
+        _feed = SnapshotFeed(conf)..addListener(() => setState(() {}));
       });
-      _startLive();
+      widget.onChanged?.call();
+      unawaited(_detectPtz(conf));
     } on CameraException catch (e) {
       conf.close();
       _snack(e.message, error: true);
@@ -121,28 +128,10 @@ class _CameraPanelState extends State<CameraPanel> {
     }
   }
 
-  /// Rafraîchit l'aperçu toutes les 2 s tant que la colonne est affichée.
-  void _startLive() {
-    _live?.cancel();
-    _refreshImage();
-    _live = Timer.periodic(const Duration(seconds: 2), (_) => _refreshImage());
-  }
-
-  bool _loadingImage = false;
-
-  Future<void> _refreshImage() async {
-    final conf = _conf;
-    if (conf == null || _loadingImage) return;
-    _loadingImage = true;
-    final bytes = await conf.snapshot();
-    _loadingImage = false;
-    if (!mounted) return;
-    if (bytes == null) {
-      _live?.cancel();
-      if (_image != null) setState(() => _image = null);
-      return;
-    }
-    setState(() => _image = Uint8List.fromList(bytes));
+  /// Onglet PTZ affiché si la caméra se dit motorisée.
+  Future<void> _detectPtz(CameraConfigurator conf) async {
+    final ptz = await conf.ptz();
+    if (mounted && ptz != null && conf == _conf) setState(() => _ptz = ptz);
   }
 
   Future<void> _save() async {
@@ -193,6 +182,7 @@ class _CameraPanelState extends State<CameraPanel> {
         if (!_dhcp) cam.ip = cfg.ip;
         done.add(reboot ? 'réseau (redémarrage nécessaire)' : 'réseau');
       }
+      if (done.isNotEmpty) widget.onChanged?.call();
       _snack(done.isEmpty ? 'Aucune modification' : 'Enregistré : ${done.join(', ')}');
     } on CameraException catch (e) {
       _snack(e.message, error: true);
@@ -215,7 +205,7 @@ class _CameraPanelState extends State<CameraPanel> {
       false;
 
   void _fullscreen() {
-    final img = _image;
+    final img = _feed?.image;
     if (img == null) return;
     showDialog<void>(
       context: context,
@@ -291,7 +281,7 @@ class _CameraPanelState extends State<CameraPanel> {
               ],
             ),
           ),
-          if (connected) ...[
+          if (connected && _tab != 2) ...[
             const SizedBox(height: 12),
             Wrap(
               alignment: WrapAlignment.end,
@@ -332,7 +322,7 @@ class _CameraPanelState extends State<CameraPanel> {
   }
 
   Widget _preview(BuildContext context, bool connected) {
-    final img = _image;
+    final img = _feed?.image;
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: ClipRRect(
@@ -428,6 +418,8 @@ class _CameraPanelState extends State<CameraPanel> {
       ]),
       const SizedBox(height: 12),
       _row([_field('Passerelle', _gw, readOnly: _dhcp), _field('Port HTTP', _port, readOnly: true)]),
+    ] else if (_tab == 2) ...[
+      PtzControl(ptz: _ptz!, onActivity: _feed?.boost),
     ] else ...[
       Row(
         children: [
@@ -493,7 +485,7 @@ class _CameraPanelState extends State<CameraPanel> {
         ),
       ),
     );
-    return Row(children: [tab(0, 'Général'), tab(1, 'Paramètres avancés')]);
+    return Row(children: [tab(0, 'Général'), tab(1, _ptz == null ? 'Paramètres avancés' : 'Avancés'), if (_ptz != null) tab(2, 'PTZ')]);
   }
 
   Widget _row(List<Widget> children) => Row(

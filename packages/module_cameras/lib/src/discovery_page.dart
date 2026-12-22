@@ -30,6 +30,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   @override
   void initState() {
     super.initState();
+    widget.registry?.load(); // noms des caméras déjà enregistrées
     c.loadLocalRanges().then((_) {
       if (mounted && _rangeCtrl.text.isEmpty) _rangeCtrl.text = c.rangesText;
     });
@@ -50,7 +51,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: c,
+      listenable: Listenable.merge([c, widget.registry?.changes]),
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: const Text('Caméras')),
         body: LayoutBuilder(
@@ -75,6 +76,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
                                 key: ValueKey(selected),
                                 camera: selected,
                                 registry: widget.registry,
+                                onChanged: () => setState(() {}),
                                 onMore: () => _openPage(context, selected),
                               ),
                       ),
@@ -110,11 +112,14 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     );
   }
 
-  void _openPage(BuildContext context, DiscoveredCamera cam) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry),
-    ),
-  );
+  Future<void> _openPage(BuildContext context, DiscoveredCamera cam) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CameraDetailPage(camera: cam, registry: widget.registry),
+      ),
+    );
+    if (mounted) setState(() {}); // nom ou adresse peut-être modifiés
+  }
 
   Widget _searchPanel(BuildContext context, {required bool fill}) {
     final theme = Theme.of(context);
@@ -234,6 +239,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       for (final cam in c.cameras)
         _CameraTile(
           camera: cam,
+          name: cam.displayName ?? widget.registry?.savedName(cam),
           selected: inline && cam == selected,
           onTap: () => inline ? setState(() => _selected = cam) : _openPage(context, cam),
         ),
@@ -336,9 +342,12 @@ class _Label extends StatelessWidget {
 }
 
 class _CameraTile extends StatelessWidget {
-  const _CameraTile({required this.camera, required this.selected, required this.onTap});
+  const _CameraTile({required this.camera, this.name, required this.selected, required this.onTap});
 
   final DiscoveredCamera camera;
+
+  /// Titre de la ligne ; l'adresse IP si la caméra n'a pas de nom connu.
+  final String? name;
   final bool selected;
   final VoidCallback onTap;
 
@@ -347,6 +356,7 @@ class _CameraTile extends StatelessWidget {
     final theme = Theme.of(context);
     final cam = camera;
     final sub = [
+      if (name != null) cam.ip,
       cam.vendor.label,
       if (cam.model != null) cam.model!,
       cam.sources.map((s) => s.label).join(' + '),
@@ -380,7 +390,12 @@ class _CameraTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(cam.ip, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(
+                        name ?? cam.ip,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         sub,

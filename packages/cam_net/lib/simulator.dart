@@ -7,6 +7,32 @@ import 'dart:io';
 import 'cam_net.dart';
 import 'package:crypto/crypto.dart';
 
+/// Tourelle simulée : dernière commande, position (pour décaler l'aperçu) et positions mémorisées.
+class FakePtz {
+  final moves = <PtzMove>[];
+  final presets = <String, String>{'1': 'Portail', '2': 'Parking'};
+  String? lastGoto;
+  double _pan = 0;
+  final _clock = Stopwatch();
+
+  /// Décalage horizontal de la mire, en fraction de la largeur.
+  double get pan => _pan + (moves.isEmpty ? 0 : moves.last.pan * _clock.elapsedMilliseconds / 4000);
+
+  void move(PtzMove m) {
+    _pan = pan;
+    _clock
+      ..reset()
+      ..start();
+    moves.add(m);
+  }
+
+  void goto(String id) {
+    lastGoto = id;
+    move(PtzMove.stop);
+    _pan = (int.tryParse(id) ?? 0) / 7;
+  }
+}
+
 /// Serveur HTTP local simulant une caméra Hikvision (ISAPI, Digest) et ONVIF.
 class FakeCamera {
   FakeCamera._(this.server);
@@ -19,6 +45,9 @@ class FakeCamera {
   String gateway = '192.168.1.1';
   String deviceName = 'Camera 01';
   bool rebooted = false;
+
+  /// `null` : caméra fixe.
+  FakePtz? ptz = FakePtz();
   String? lastLoginPassword;
   final requests = <String>[];
   static const realm = 'DS-2CD2143G2-I';
@@ -56,7 +85,7 @@ class FakeCamera {
       res.write('<html><script src="doc/page/login.asp"></script></html>');
       return res.close();
     }
-    if (req.uri.path == '/onvif/device_service') return _onvif(req, body);
+    if (req.uri.path.startsWith('/onvif/')) return _onvif(req, body);
 
     if (!_authorized(req)) {
       res.statusCode = 401;
@@ -96,15 +125,44 @@ class FakeCamera {
         _ok(res);
       case ('GET', '/ISAPI/Streaming/channels/101/picture'):
         res.headers.contentType = ContentType('image', 'png');
-        res.add(testPattern());
+        res.add(testPattern(pan: ptz?.pan ?? 0));
+      case (final method, final path) when ptz != null && path.startsWith('/ISAPI/PTZCtrl/channels/1/'):
+        _isapiPtz(res, method, path.split('/').skip(5).toList(), body);
       default:
         res.statusCode = 404;
     }
     return res.close();
   }
 
-  /// Mire de barres de couleur (PNG 320 × 180) servie comme aperçu.
-  static List<int> testPattern({int width = 320, int height = 180}) {
+  void _isapiPtz(HttpResponse res, String method, List<String> path, String body) {
+    final ptz = this.ptz!;
+    String? tag(String n) => RegExp('<$n>(.*?)</$n>').firstMatch(body)?.group(1);
+    switch ((method, path)) {
+      case ('GET', ['capabilities']):
+        res.write('<PTZChanelCap><ContinuousPanTiltSpace><XRange><Min>-100</Min><Max>100</Max></XRange>'
+            '</ContinuousPanTiltSpace><ContinuousZoomSpace><ZRange><Min>-100</Min><Max>100</Max></ZRange>'
+            '</ContinuousZoomSpace><maxPresetNum>255</maxPresetNum></PTZChanelCap>');
+      case ('PUT', ['continuous']):
+        double v(String n) => double.parse(tag(n)!) / 100;
+        ptz.move(PtzMove(pan: v('pan'), tilt: v('tilt'), zoom: v('zoom')));
+        _ok(res);
+      case ('GET', ['presets']):
+        res.write('<PTZPresetList>${ptz.presets.entries.map((e) => '<PTZPreset><enabled>true</enabled>'
+            '<id>${e.key}</id><presetName>${e.value}</presetName></PTZPreset>').join()}'
+            '<PTZPreset><enabled>false</enabled><id>9</id><presetName>Vide</presetName></PTZPreset></PTZPresetList>');
+      case ('PUT', ['presets', final id, 'goto']):
+        ptz.goto(id);
+        _ok(res);
+      case ('PUT', ['presets', final id]):
+        ptz.presets[id] = tag('presetName')!;
+        _ok(res);
+      default:
+        res.statusCode = 404;
+    }
+  }
+
+  /// Mire de barres de couleur (PNG 320 × 180) servie comme aperçu, décalée de [pan] largeurs.
+  static List<int> testPattern({int width = 320, int height = 180, double pan = 0}) {
     const bars = [
       [235, 235, 235],
       [235, 235, 16],
@@ -114,12 +172,13 @@ class FakeCamera {
       [235, 16, 16],
       [16, 16, 235],
     ];
+    final shift = (pan * width).round();
     final raw = <int>[];
     for (var y = 0; y < height; y++) {
       raw.add(0); // filtre « None »
       for (var x = 0; x < width; x++) {
         final c = y < height * 3 ~/ 4
-            ? bars[x * bars.length ~/ width]
+            ? bars[((x + shift) % width) * bars.length ~/ width]
             : [16 + (x * 219 ~/ width), 16 + (x * 219 ~/ width), 16 + (x * 219 ~/ width)];
         raw.addAll(c);
       }
@@ -210,6 +269,19 @@ class FakeCamera {
     } else if (body.contains('SetUser')) {
       password = RegExp(r'<tt:Password>(.*?)</tt:Password>').firstMatch(body)!.group(1)!;
       res.write(env('<tds:SetUserResponse/>'));
+    } else if (body.contains('<tds:GetHostname/>')) {
+      res.write(env('<tds:GetHostnameResponse><tds:HostnameInformation><tt:FromDHCP>false</tt:FromDHCP>'
+          '<tt:Name>$deviceName</tt:Name></tds:HostnameInformation></tds:GetHostnameResponse>'));
+    } else if (body.contains('GetCapabilities')) {
+      // Adresse interne annoncée, comme derrière un routeur.
+      String x(String n) => '<tt:$n><tt:XAddr>http://10.9.9.9/onvif/$n</tt:XAddr></tt:$n>';
+      res.write(env('<tds:GetCapabilitiesResponse><tds:Capabilities>${x('Media')}${ptz == null ? '' : x('PTZ')}'
+          '</tds:Capabilities></tds:GetCapabilitiesResponse>'));
+    } else if (req.uri.path == '/onvif/Media' && body.contains('GetProfiles')) {
+      res.write(env('<GetProfilesResponse><Profiles token="audio"/><Profiles token="main"><tt:PTZConfiguration '
+          'token="ptz0"><tt:NodeToken>n</tt:NodeToken></tt:PTZConfiguration></Profiles></GetProfilesResponse>'));
+    } else if (req.uri.path == '/onvif/PTZ' && body.contains('<ProfileToken>main</ProfileToken>')) {
+      res.write(env(_onvifPtz(body)));
     } else if (body.contains('SystemReboot')) {
       rebooted = true;
       res.write(env('<tds:SystemRebootResponse><tds:Message>Rebooting</tds:Message></tds:SystemRebootResponse>'));
@@ -217,6 +289,26 @@ class FakeCamera {
       res.write(env('<tds:Response/>'));
     }
     return res.close();
+  }
+}
+
+extension on FakeCamera {
+  String _onvifPtz(String body) {
+    final ptz = this.ptz!;
+    double v(String pattern) => double.parse(RegExp(pattern).firstMatch(body)?.group(1) ?? '0');
+    if (body.contains('<ContinuousMove')) {
+      ptz.move(PtzMove(pan: v('PanTilt x="(.*?)"'), tilt: v('PanTilt .*?y="(.*?)"'), zoom: v('Zoom x="(.*?)"')));
+    } else if (body.contains('<Stop')) {
+      ptz.move(PtzMove.stop);
+    } else if (body.contains('<GetPresets')) {
+      return '<GetPresetsResponse>${ptz.presets.entries.map((e) => '<Preset token="${e.key}">'
+          '<tt:Name>${e.value}</tt:Name></Preset>').join()}</GetPresetsResponse>';
+    } else if (body.contains('<GotoPreset')) {
+      ptz.goto(RegExp('<PresetToken>(.*?)</PresetToken>').firstMatch(body)!.group(1)!);
+    } else if (body.contains('<SetPreset')) {
+      ptz.presets['${ptz.presets.length + 1}'] = RegExp('<PresetName>(.*?)</PresetName>').firstMatch(body)!.group(1)!;
+    }
+    return '<Response/>';
   }
 }
 
@@ -243,6 +335,10 @@ class FakeDahuaCamera {
 
   /// `false` : pas de CGI (404), comme certaines Imou.
   bool cgi = true;
+
+  /// `null` : caméra fixe. [ptzChannel] : premier canal, 1 ou 0 selon les firmwares.
+  FakePtz? ptz;
+  int ptzChannel = 1;
   bool rebooted = false;
   int initStatus = 166;
   final requests = <Uri>[];
@@ -362,11 +458,44 @@ class FakeDahuaCamera {
         res.write('OK\r\n');
       case ('snapshot.cgi', _):
         res.headers.contentType = ContentType('image', 'png');
-        res.add(FakeCamera.testPattern());
+        res.add(FakeCamera.testPattern(pan: ptz?.pan ?? 0));
+      case ('ptz.cgi', final action) when q['channel'] == '$ptzChannel':
+        _ptzCgi(res, action!, q);
       default:
         res.statusCode = 400;
         res.write('Error\r\nBad Request!\r\n');
     }
     return res.close();
+  }
+
+  void _ptzCgi(HttpResponse res, String action, Map<String, String> q) {
+    final ptz = this.ptz;
+    if (action == 'getCurrentProtocolCaps') {
+      res.write('caps.Pan=${ptz != null}\r\ncaps.Tilt=${ptz != null}\r\ncaps.Zoom=${ptz != null}\r\n');
+      return;
+    }
+    if (ptz == null) {
+      res.statusCode = 400;
+      return;
+    }
+    if (action == 'getPresets') {
+      var i = 0;
+      ptz.presets.forEach((id, name) => res.write('presets[$i].Index=$id\r\npresets[${i++}].Name=$name\r\n'));
+      return;
+    }
+    final code = q['code']!;
+    final speed = int.parse(q['arg2']!) / 8;
+    double axis(String plus, String minus) => code.contains(plus) ? speed : (code.contains(minus) ? -speed : 0);
+    switch (code) {
+      case 'GotoPreset':
+        ptz.goto(q['arg2']!);
+      case 'SetPreset':
+        ptz.presets[q['arg2']!] = 'Preset${q['arg2']}';
+      default:
+        ptz.move(action == 'stop'
+            ? PtzMove.stop
+            : PtzMove(pan: axis('Right', 'Left'), tilt: axis('Up', 'Down'), zoom: axis('Tele', 'Wide')));
+    }
+    res.write('OK\r\n');
   }
 }

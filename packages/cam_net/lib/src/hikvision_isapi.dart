@@ -163,6 +163,10 @@ class HikvisionIsapiClient {
 
   Future<IsapiStatus> reboot() => _put('/ISAPI/System/reboot', '');
 
+  /// Accès direct à une ressource ISAPI (PTZ...).
+  Future<String> getXml(String path) => _get(path);
+  Future<IsapiStatus> putXml(String path, String body) => _put(path, body);
+
   static String _ipPath(int id) => '/ISAPI/System/Network/interfaces/$id/ipAddress';
 
   Future<String> _get(String path) async {

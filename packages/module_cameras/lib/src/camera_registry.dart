@@ -3,6 +3,13 @@ import 'package:flutter/widgets.dart';
 
 /// Enregistrement des caméras hors du module (projets DashTools).
 abstract class CameraRegistry {
+  /// Charge les appareils enregistrés ; [changes] prévient quand ils changent.
+  Future<void> load();
+  Listenable get changes;
+
+  /// Nom sous lequel [camera] est enregistrée ; `null` si elle ne l'est pas.
+  String? savedName(DiscoveredCamera camera);
+
   /// Propose d'enregistrer [cameras] ; [username] et [password] sont vides
   /// tant que la connexion n'a pas été vérifiée.
   Future<void> save(

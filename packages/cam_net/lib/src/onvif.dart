@@ -135,6 +135,8 @@ class OnvifClient {
   Future<void> setHostname(String name) =>
       call('<tds:SetHostname><tds:Name>${xmlEscape(name)}</tds:Name></tds:SetHostname>');
 
+  Future<String?> hostname() async => textAt(await call('<tds:GetHostname/>'), 'HostnameInformation/Name');
+
   Future<void> setNtp(String server) async {
     final isIp = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(server);
     final entry = isIp
@@ -167,11 +169,16 @@ class OnvifClient {
   }
 
   /// Envoie une requête SOAP ; retourne l'élément `Body` de la réponse.
-  Future<XmlElement> call(String bodyXml, {bool authenticate = true}) async {
+  ///
+  /// [service] : autre service que « device » (media, PTZ). Seul son chemin est utilisé, car
+  /// derrière un routeur la caméra annonce une adresse injoignable.
+  Future<XmlElement> call(String bodyXml, {bool authenticate = true, Uri? service}) async {
     if (authenticate && !_synced) await syncClock();
     final envelope = buildEnvelope(bodyXml,
         security: authenticate ? usernameToken(username, password, DateTime.now().toUtc().add(_clockOffset)) : '');
-    final r = await http.post(deviceServiceUri.path.isEmpty ? '/onvif/device_service' : deviceServiceUri.path,
+    final target = service ?? deviceServiceUri;
+    final path = target.path.isEmpty ? '/onvif/device_service' : target.path;
+    final r = await http.post(target.hasQuery ? '$path?${target.query}' : path,
         envelope,
         contentType: 'application/soap+xml');
     XmlDocument? doc;

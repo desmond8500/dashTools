@@ -16,6 +16,23 @@ class ProjectCameraRegistry implements CameraRegistry {
   final ProjectsController controller;
 
   @override
+  Future<void> load() => controller.load();
+
+  @override
+  Listenable get changes => controller;
+
+  @override
+  String? savedName(DiscoveredCamera camera) {
+    // Jamais par IP : la même adresse existe souvent sur plusieurs sites.
+    final name = controller.devices
+        .where((d) => d.sameDeviceAs(mac: camera.mac ?? '', serialNumber: camera.serialNumber ?? ''))
+        .firstOrNull
+        ?.name
+        .trim();
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  @override
   Future<void> save(
     BuildContext context,
     List<DiscoveredCamera> cameras, {

@@ -21,4 +21,5 @@ export 'src/http_auth.dart';
 export 'src/hikvision_isapi.dart';
 export 'src/dahua_cgi.dart';
 export 'src/onvif.dart';
+export 'src/ptz.dart';
 export 'src/discovery_service.dart';

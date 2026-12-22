@@ -7,6 +7,7 @@ import 'http_auth.dart';
 import 'ip_range.dart';
 import 'models.dart';
 import 'onvif.dart';
+import 'ptz.dart';
 import 'range_scanner.dart';
 import 'sadp.dart';
 import 'ws_discovery.dart';
@@ -204,7 +205,32 @@ class CameraConfigurator {
         password: password,
       );
 
+  PtzController? _ptz;
+
+  /// Commande PTZ ; `null` si la caméra n'est pas motorisée (ou ne le dit pas).
+  Future<PtzController?> ptz() async {
+    if (_ptz != null) return _ptz;
+    try {
+      final driver = await switch (_protocol) {
+        ManagementProtocol.isapi => IsapiPtz.detect(isapi),
+        ManagementProtocol.dahuaCgi => DahuaPtz.detect(dahua),
+        ManagementProtocol.onvif => OnvifPtz.detect(onvif),
+      };
+      return driver == null ? null : _ptz = PtzController(driver);
+    } on CameraException {
+      return null;
+    }
+  }
+
+  /// Ferme les connexions, après avoir arrêté un éventuel mouvement PTZ.
   void close() {
+    final ptz = _ptz;
+    if (ptz == null) return _closeClients();
+    ptz.onError = null;
+    ptz.stop().whenComplete(_closeClients);
+  }
+
+  void _closeClients() {
     _isapi?.close();
     _dahua?.close();
     _onvif?.close();
@@ -257,6 +283,13 @@ class CameraConfigurator {
           ..serialNumber = i.serialNumber ?? camera.serialNumber
           ..firmware = i.firmwareVersion ?? camera.firmware;
         _refineVendor(i.vendor);
+        if (camera.displayName == null) {
+          try {
+            camera.name = await onvif.hostname() ?? camera.name;
+          } on CameraException {
+            // Facultatif.
+          }
+        }
     }
   }
 

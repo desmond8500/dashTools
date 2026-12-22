@@ -162,6 +162,19 @@ class DiscoveredCamera {
   /// Indices bruts ayant servi à l'identification (en-tête Server, realm...).
   final Map<String, String> evidence;
 
+  /// Nom donné à la caméra ; `null` s'il est absent ou n'apprend rien
+  /// (nom d'usine, ou marque et modèle répétés comme dans beaucoup d'annonces ONVIF).
+  String? get displayName {
+    final n = name?.trim() ?? '';
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+    var rest = plain(n);
+    for (final known in [model, vendor.label]) {
+      if (known != null) rest = rest.replaceAll(plain(known), '');
+    }
+    const factory = {'', 'ipcamera', 'ipdome', 'ipcam', 'networkcamera', 'onvif', 'camera', 'ipc'};
+    return factory.contains(rest) ? null : n;
+  }
+
   /// Clé de fusion : MAC si connue, sinon IP.
   String get key => normalizedMac ?? ip;
 
@@ -188,7 +201,7 @@ class DiscoveredCamera {
     httpsPort ??= other.httpsPort;
     sdkPort ??= other.sdkPort;
     rtspPort ??= other.rtspPort;
-    name ??= other.name;
+    if (displayName == null) name = other.name ?? name;
     if (onvifXAddrs.isEmpty) onvifXAddrs = other.onvifXAddrs;
     sources.addAll(other.sources);
     protocols.addAll(other.protocols);
