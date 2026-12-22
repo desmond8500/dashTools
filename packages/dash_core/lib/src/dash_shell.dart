@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dash_logo.dart';
 import 'dash_module.dart';
+import 'dash_prefs.dart';
 import 'dash_theme.dart';
 import 'responsive_grid.dart';
 
@@ -9,12 +10,18 @@ import 'responsive_grid.dart';
 /// ouvre un module par son id et renvoie `false` s'il n'est pas disponible.
 typedef DashHomeHeaderBuilder = Widget Function(BuildContext context, bool Function(String id)? openModule);
 
+/// Envoyée par une page pour masquer (ou rétablir) la navigation autour d'elle.
+class DashFullscreenNotification extends Notification {
+  const DashFullscreenNotification(this.fullscreen);
+  final bool fullscreen;
+}
+
 /// Coquille de l'application : accueil + navigation entre modules.
 ///
 /// Écran large (desktop, tablette) : barre latérale bleu nuit avec le logo et
-/// la version. Écran étroit (mobile) : barre de navigation en bas.
+/// la version, que l'on peut réduire aux icônes. Écran étroit (mobile) : barre de navigation en bas.
 class DashShell extends StatefulWidget {
-  const DashShell({super.key, required this.title, required this.modules, this.version, this.homeHeader});
+  const DashShell({super.key, required this.title, required this.modules, this.version, this.homeHeader, this.prefs});
 
   final String title;
   final List<DashModule> modules;
@@ -24,6 +31,9 @@ class DashShell extends StatefulWidget {
 
   final DashHomeHeaderBuilder? homeHeader;
 
+  /// Mémorise la barre latérale réduite ; en mémoire seulement si `null`.
+  final DashPrefs? prefs;
+
   @override
   State<DashShell> createState() => _DashShellState();
 }
@@ -31,11 +41,23 @@ class DashShell extends StatefulWidget {
 typedef _Dest = ({IconData icon, String label});
 
 class _DashShellState extends State<DashShell> {
+  static const _compactKey = 'sidebarCompact';
+
   int _index = 0; // 0 = accueil
+  bool _fullscreen = false;
+  late final _prefs = widget.prefs ?? DashPrefs();
 
   List<DashModule> get _modules => widget.modules.where((m) => m.isAvailable).toList();
 
-  void _go(int i) => setState(() => _index = i);
+  void _go(int i) => setState(() {
+    _index = i;
+    _fullscreen = false;
+  });
+
+  bool _onFullscreen(DashFullscreenNotification n) {
+    setState(() => _fullscreen = n.fullscreen);
+    return true;
+  }
 
   bool _open(String id) {
     final i = _modules.indexWhere((m) => m.id == id);
@@ -55,7 +77,15 @@ class _DashShellState extends State<DashShell> {
             onOpen: (i) => _go(i + 1),
             header: widget.homeHeader?.call(context, _open),
           )
-        : KeyedSubtree(key: ValueKey(modules[_index - 1].id), child: modules[_index - 1].buildPage(context));
+        // Clé globale : la page garde son état quand la navigation autour d'elle change.
+        : KeyedSubtree(
+            key: GlobalObjectKey(modules[_index - 1]),
+            child: NotificationListener<DashFullscreenNotification>(
+              onNotification: _onFullscreen,
+              child: Builder(builder: modules[_index - 1].buildPage),
+            ),
+          );
+    if (_fullscreen) return Scaffold(body: SafeArea(child: page));
 
     final List<_Dest> destinations = [
       (icon: Icons.home_outlined, label: 'Accueil'),
@@ -63,13 +93,15 @@ class _DashShellState extends State<DashShell> {
     ];
 
     if (width >= 720) {
+      final canExpand = width >= 1000;
       return Scaffold(
         body: Row(
           children: [
             _Sidebar(
               title: widget.title,
               version: widget.version,
-              compact: width < 1000,
+              compact: !canExpand || _prefs.flag(_compactKey),
+              onToggle: canExpand ? () => setState(() => _prefs.setFlag(_compactKey, !_prefs.flag(_compactKey))) : null,
               destinations: destinations,
               selected: _index,
               onSelect: _go,
@@ -93,6 +125,7 @@ class _Sidebar extends StatelessWidget {
     required this.title,
     required this.version,
     required this.compact,
+    required this.onToggle,
     required this.destinations,
     required this.selected,
     required this.onSelect,
@@ -101,6 +134,9 @@ class _Sidebar extends StatelessWidget {
   final String title;
   final Future<String>? version;
   final bool compact;
+
+  /// Réduire ou agrandir ; `null` si la fenêtre est trop étroite pour la barre complète.
+  final VoidCallback? onToggle;
   final List<_Dest> destinations;
   final int selected;
   final ValueChanged<int> onSelect;
@@ -135,6 +171,16 @@ class _Sidebar extends StatelessWidget {
             for (final (i, d) in destinations.indexed)
               _SidebarItem(dest: d, selected: i == selected, compact: compact, onTap: () => onSelect(i)),
             const Spacer(),
+            if (onToggle case final toggle?)
+              _SidebarItem(
+                key: const Key('sidebarToggle'),
+                dest: compact
+                    ? (icon: Icons.keyboard_double_arrow_right, label: 'Agrandir le menu')
+                    : (icon: Icons.keyboard_double_arrow_left, label: 'Réduire le menu'),
+                selected: false,
+                compact: compact,
+                onTap: toggle,
+              ),
             if (version != null)
               FutureBuilder<String>(
                 future: version,
@@ -156,7 +202,13 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _SidebarItem extends StatelessWidget {
-  const _SidebarItem({required this.dest, required this.selected, required this.compact, required this.onTap});
+  const _SidebarItem({
+    super.key,
+    required this.dest,
+    required this.selected,
+    required this.compact,
+    required this.onTap,
+  });
 
   final _Dest dest;
   final bool selected;

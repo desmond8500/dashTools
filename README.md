@@ -81,6 +81,14 @@ Ces modèles dorment et n'ont en général ni ONVIF ni accès web. Le bouton **C
 
 Rien n'est relevé en boucle : chaque photo réveille la caméra et utilise deux à trois requêtes du quota mensuel. Une image chiffrée par la caméra (réglage d'Imou Life) ne peut pas être lue. Testé sur un cloud simulé uniquement.
 
+### Panneaux réduits et plein écran
+
+![Plein écran](docs/capture-camera-plein-ecran.png)
+
+Les boutons à double chevron réduisent la barre latérale, la recherche et les appareils détectés à une colonne étroite ; sur mobile, les deux cartes se réduisent à leur titre. Ces choix sont gardés d'un lancement à l'autre (`ui.json`, à côté de `projects.json`).
+
+Le bouton en haut à droite des détails les affiche dans toute la fenêtre, connexion et saisie conservées ; Échap ou le même bouton pour revenir. Quand les détails font 900 px de large ou plus, l'aperçu passe à gauche des réglages.
+
 ### Nom dans la liste
 
 Chaque ligne affiche le nom de la caméra, sinon le nom sous lequel elle est enregistrée dans un projet (même MAC ou numéro de série), sinon son adresse IP. Les noms d'usine (« IP CAMERA », marque et modèle répétés) sont ignorés. Dahua et Imou annoncent leur nom pendant la recherche ; **Hikvision ne le donne qu'après connexion**.

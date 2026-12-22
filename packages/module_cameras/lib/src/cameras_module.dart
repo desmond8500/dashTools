@@ -7,7 +7,9 @@ import 'discovery_page.dart';
 import 'imou_cloud_page.dart';
 
 class CamerasModule extends DashModule {
-  CamerasModule({DiscoveryController? controller, this.registry, this.imouCloud}) : controller = controller ?? DiscoveryController();
+  CamerasModule({DiscoveryController? controller, this.registry, this.imouCloud, DashPrefs? prefs})
+    : controller = controller ?? DiscoveryController(),
+      prefs = prefs ?? DashPrefs();
 
   /// Conservé entre les changements d'onglet pour garder les résultats.
   final DiscoveryController controller;
@@ -17,6 +19,9 @@ class CamerasModule extends DashModule {
 
   /// Compte cloud Imou ; accès au cloud masqué si `null`.
   final ImouCloudStore? imouCloud;
+
+  /// Panneaux réduits de la page.
+  final DashPrefs prefs;
 
   @override
   String get id => 'cameras';
@@ -40,5 +45,6 @@ class CamerasModule extends DashModule {
   ImageProvider get illustration => const AssetImage('assets/illustration.png', package: 'module_cameras');
 
   @override
-  Widget buildPage(BuildContext context) => DiscoveryPage(controller: controller, registry: registry, imouCloud: imouCloud);
+  Widget buildPage(BuildContext context) =>
+      DiscoveryPage(controller: controller, registry: registry, imouCloud: imouCloud, prefs: prefs);
 }

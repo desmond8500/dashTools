@@ -1,5 +1,6 @@
 import 'package:cam_net/cam_net.dart';
 import 'package:dash_core/dash_core.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'camera_detail_page.dart';
@@ -11,13 +12,18 @@ import 'imou_cloud_page.dart';
 /// Page Caméras : recherche, appareils détectés et détails de la caméra.
 ///
 /// Grand écran : trois colonnes (maquette « Tableau de bord des caméras »).
+/// Recherche et appareils se réduisent en colonnes étroites, et les détails
+/// s'affichent en plein écran (navigation masquée).
 /// Écran moyen : recherche + liste, la fiche s'ouvre en plein écran.
 /// Mobile : tout en une colonne.
 class DiscoveryPage extends StatefulWidget {
-  const DiscoveryPage({super.key, required this.controller, this.registry, this.imouCloud});
+  const DiscoveryPage({super.key, required this.controller, this.registry, this.imouCloud, this.prefs});
   final DiscoveryController controller;
   final CameraRegistry? registry;
   final ImouCloudStore? imouCloud;
+
+  /// Mémorise les panneaux réduits ; en mémoire seulement si `null`.
+  final DashPrefs? prefs;
 
   @override
   State<DiscoveryPage> createState() => _DiscoveryPageState();
@@ -26,12 +32,42 @@ class DiscoveryPage extends StatefulWidget {
 class _DiscoveryPageState extends State<DiscoveryPage> {
   late final _rangeCtrl = TextEditingController(text: widget.controller.rangesText);
   DiscoveredCamera? _selected;
+  bool _fullscreen = false;
+
+  static const _searchKey = 'camerasSearchCompact';
+  static const _resultsKey = 'camerasResultsCompact';
+  late final _prefs = widget.prefs ?? DashPrefs();
+  bool get _searchCompact => _prefs.flag(_searchKey);
+  bool get _resultsCompact => _prefs.flag(_resultsKey);
+
+  void _toggle(String key) => setState(() => _prefs.setFlag(key, !_prefs.flag(key)));
+
+  void _setFullscreen(bool value) {
+    if (_fullscreen == value) return;
+    setState(() => _fullscreen = value);
+    DashFullscreenNotification(value).dispatch(context);
+  }
+
+  /// Échap quitte le plein écran, sauf si un dialogue est ouvert par-dessus.
+  bool _onKey(KeyEvent e) {
+    if (!_fullscreen || e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) return false;
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    _setFullscreen(false);
+    return true;
+  }
+
+  /// La caméra affichée peut disparaître des résultats.
+  void _onResults() {
+    if (_fullscreen && !c.cameras.contains(_selected)) _setFullscreen(false);
+  }
 
   DiscoveryController get c => widget.controller;
 
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    c.addListener(_onResults);
     widget.registry?.load(); // noms des caméras déjà enregistrées
     c.loadLocalRanges().then((_) {
       if (mounted && _rangeCtrl.text.isEmpty) _rangeCtrl.text = c.rangesText;
@@ -40,6 +76,8 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    c.removeListener(_onResults);
     _rangeCtrl.dispose();
     super.dispose();
   }
@@ -48,86 +86,177 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
     c.rangesText = _rangeCtrl.text;
     setState(() => _selected = null);
     c.start();
+    if (c.error != null && _searchCompact) _toggle(_searchKey); // l'erreur s'affiche dans la carte
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([c, widget.registry?.changes]),
-      builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Caméras'),
-          actions: [
-            if (widget.imouCloud case final store?)
-              Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: OutlinedButton.icon(
-                  key: const Key('imouCloud'),
-                  onPressed: () => ImouCloudPage.open(context, store),
-                  icon: const Icon(Icons.cloud_outlined),
-                  label: const Text('Cloud Imou'),
-                ),
-              ),
-          ],
-        ),
-        body: LayoutBuilder(
-          builder: (context, box) {
-            final selected = c.cameras.contains(_selected) ? _selected : null;
-            if (box.maxWidth >= 1000) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: box.maxWidth >= 1300 ? 320 : 280, child: _searchPanel(context, fill: true)),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 4, child: _resultsPanel(context, inline: true, selected: selected)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 5,
-                      child: _Panel(
-                        child: selected == null
-                            ? const _EmptyDetails()
-                            : CameraPanel(
-                                key: ValueKey(selected),
-                                camera: selected,
-                                registry: widget.registry,
-                                imouCloud: widget.imouCloud,
-                                onChanged: () => setState(() {}),
-                                onMore: () => _openPage(context, selected),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-            if (box.maxWidth >= 700) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: 280, child: _searchPanel(context, fill: true)),
-                    const SizedBox(width: 12),
-                    Expanded(child: _resultsPanel(context, inline: false)),
-                  ],
-                ),
-              );
-            }
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                _searchPanel(context, fill: false),
-                const SizedBox(height: 12),
-                _resultsPanel(context, inline: false, scroll: false),
-              ],
-            );
-          },
-        ),
+      builder: (context, _) => PopScope(
+        canPop: !_fullscreen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _setFullscreen(false);
+        },
+        child: _scaffold(context),
       ),
     );
   }
+
+  Widget _scaffold(BuildContext context) {
+    return Scaffold(
+      appBar: _fullscreen
+          ? null
+          : AppBar(
+              title: const Text('Caméras'),
+              actions: [
+                if (widget.imouCloud case final store?)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: OutlinedButton.icon(
+                      key: const Key('imouCloud'),
+                      onPressed: () => ImouCloudPage.open(context, store),
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Cloud Imou'),
+                    ),
+                  ),
+              ],
+            ),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final selected = c.cameras.contains(_selected) ? _selected : null;
+          if (_fullscreen && selected != null) {
+            return Padding(padding: const EdgeInsets.all(16), child: _details(context, selected));
+          }
+          if (box.maxWidth >= 1000) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_searchCompact)
+                    _searchStrip(context)
+                  else
+                    SizedBox(width: box.maxWidth >= 1300 ? 320 : 280, child: _searchPanel(context, fill: true)),
+                  const SizedBox(width: 12),
+                  if (_resultsCompact)
+                    _resultsStrip(context, selected)
+                  else
+                    Expanded(flex: 4, child: _resultsPanel(context, inline: true, selected: selected)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 5,
+                    child: selected == null ? const _Panel(child: _EmptyDetails()) : _details(context, selected),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (box.maxWidth >= 700) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_searchCompact)
+                    _searchStrip(context)
+                  else
+                    SizedBox(width: 280, child: _searchPanel(context, fill: true)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _resultsPanel(context, inline: false)),
+                ],
+              ),
+            );
+          }
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              _searchPanel(context, fill: false),
+              const SizedBox(height: 12),
+              _resultsPanel(context, inline: false, scroll: false),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Colonne des détails, normale ou plein écran. La clé globale garde la
+  /// connexion et la saisie en cours quand on passe de l'une à l'autre.
+  Widget _details(BuildContext context, DiscoveredCamera cam) => _Panel(
+    child: CameraPanel(
+      key: GlobalObjectKey(cam),
+      camera: cam,
+      registry: widget.registry,
+      imouCloud: widget.imouCloud,
+      onChanged: () => setState(() {}),
+      onMore: () => _openPage(context, cam),
+      fullscreen: _fullscreen,
+      onToggleFullscreen: () => _setFullscreen(!_fullscreen),
+    ),
+  );
+
+  /// Recherche réduite : agrandir, et lancer ou arrêter la recherche.
+  Widget _searchStrip(BuildContext context) => _Strip(
+    toggleKey: const Key('searchToggle'),
+    tooltip: 'Agrandir la recherche',
+    onExpand: () => _toggle(_searchKey),
+    children: [
+      RotatedBox(quarterTurns: 3, child: Text('Recherche', style: Theme.of(context).textTheme.titleMedium)),
+      const Spacer(),
+      c.running
+          ? IconButton.outlined(tooltip: 'Arrêter', onPressed: c.stop, icon: const Icon(Icons.stop))
+          : IconButton.filled(
+              key: const Key('search'),
+              tooltip: 'Rechercher',
+              onPressed: _search,
+              icon: const Icon(Icons.search),
+            ),
+    ],
+  );
+
+  /// Appareils réduits : une icône et la fin de l'adresse IP par caméra.
+  Widget _resultsStrip(BuildContext context, DiscoveredCamera? selected) => _Strip(
+    toggleKey: const Key('resultsToggle'),
+    tooltip: 'Agrandir les appareils détectés',
+    onExpand: () => _toggle(_resultsKey),
+    children: [
+      _count(context),
+      const SizedBox(height: 10),
+      if (c.running)
+        const Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: DashTheme.green),
+          ),
+        ),
+      Expanded(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            for (final cam in c.cameras)
+              _CameraDot(
+                camera: cam,
+                name: cam.displayName ?? widget.registry?.savedName(cam),
+                selected: cam == selected,
+                onTap: () => setState(() => _selected = cam),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _count(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+    decoration: BoxDecoration(color: DashTheme.greenTint, borderRadius: BorderRadius.circular(20)),
+    child: Text(
+      '${c.cameras.length}',
+      style: Theme.of(context).textTheme.titleMedium?.copyWith(color: DashTheme.greenDark, fontWeight: FontWeight.w700),
+    ),
+  );
 
   Future<void> _openPage(BuildContext context, DiscoveredCamera cam) async {
     await Navigator.of(context).push(
@@ -160,8 +289,20 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             icon: const Icon(Icons.search, size: 24),
             label: const Text('Rechercher'),
           );
+    final header = Row(
+      children: [
+        Expanded(child: Text('Recherche', style: theme.textTheme.titleLarge)),
+        _CollapseButton(
+          key: const Key('searchToggle'),
+          label: 'la recherche',
+          vertical: !fill,
+          collapsed: _searchCompact,
+          onPressed: () => _toggle(_searchKey),
+        ),
+      ],
+    );
     final fields = [
-      Text('Recherche', style: theme.textTheme.titleLarge),
+      header,
       const SizedBox(height: 16),
       _Label('Plage IP'),
       TextField(
@@ -203,7 +344,22 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
       return _Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [...fields, ...error, const SizedBox(height: 16), button],
+          children: [
+            if (_searchCompact) ...[
+              header,
+              if (c.useScan && c.rangesText.isNotEmpty)
+                Text(
+                  c.rangesText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+            ] else
+              ...fields,
+            ...error,
+            const SizedBox(height: 16),
+            button,
+          ],
         ),
       );
     }
@@ -231,14 +387,7 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             children: [
               Flexible(child: Text('Appareils détectés', style: theme.textTheme.titleLarge)),
               const SizedBox(width: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                decoration: BoxDecoration(color: DashTheme.greenTint, borderRadius: BorderRadius.circular(20)),
-                child: Text(
-                  '${c.cameras.length}',
-                  style: theme.textTheme.titleMedium?.copyWith(color: DashTheme.greenDark, fontWeight: FontWeight.w700),
-                ),
-              ),
+              _count(context),
             ],
           ),
         ),
@@ -250,8 +399,17 @@ class _DiscoveryPageState extends State<DiscoveryPage> {
             onPressed: c.running ? null : () => widget.registry!.save(context, c.cameras),
             icon: const Icon(Icons.create_new_folder_outlined),
           ),
+        if (inline || !scroll)
+          _CollapseButton(
+            key: const Key('resultsToggle'),
+            label: 'les appareils détectés',
+            vertical: !scroll,
+            collapsed: _resultsCompact,
+            onPressed: () => _toggle(_resultsKey),
+          ),
       ],
     );
+    if (!scroll && _resultsCompact) return _Panel(child: header);
     final items = [
       for (final cam in c.cameras)
         _CameraTile(
@@ -344,6 +502,111 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
     child: Padding(padding: const EdgeInsets.all(20), child: child),
+  );
+}
+
+/// Réduit un panneau : en colonne étroite, ou à son titre ([vertical], mobile).
+class _CollapseButton extends StatelessWidget {
+  const _CollapseButton({
+    super.key,
+    required this.label,
+    required this.vertical,
+    required this.collapsed,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool vertical;
+  final bool collapsed;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: '${collapsed ? 'Agrandir' : 'Réduire'} $label',
+    visualDensity: VisualDensity.compact,
+    onPressed: onPressed,
+    icon: Icon(
+      !vertical
+          ? Icons.keyboard_double_arrow_left
+          : collapsed
+          ? Icons.expand_more
+          : Icons.expand_less,
+    ),
+  );
+}
+
+/// Panneau réduit en colonne étroite, bouton d'agrandissement en haut.
+class _Strip extends StatelessWidget {
+  const _Strip({required this.toggleKey, required this.tooltip, required this.onExpand, required this.children});
+
+  final Key toggleKey;
+  final String tooltip;
+  final VoidCallback onExpand;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 72,
+    child: Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+        child: Column(
+          children: [
+            IconButton(
+              key: toggleKey,
+              tooltip: tooltip,
+              onPressed: onExpand,
+              icon: const Icon(Icons.keyboard_double_arrow_right),
+            ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Caméra dans la colonne réduite.
+class _CameraDot extends StatelessWidget {
+  const _CameraDot({required this.camera, this.name, required this.selected, required this.onTap});
+
+  final DiscoveredCamera camera;
+  final String? name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Tooltip(
+      message: [?name, camera.ip, camera.vendor.label].join(' · '),
+      child: Material(
+        color: DashTheme.greenTint,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: selected ? DashTheme.green : Colors.transparent, width: 2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                const Icon(Icons.videocam_outlined, color: DashTheme.greenDark),
+                Text(
+                  '.${camera.ip.split('.').last}',
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: DashTheme.greenDark, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 

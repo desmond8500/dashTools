@@ -166,7 +166,7 @@ DashTools utilise la police système (Segoe UI sur Windows, San Francisco sur ma
 
 ### Barre latérale (grand écran)
 
-- Largeur 240 px, repliée à 88 px (icônes seules avec info-bulle) entre 720 et 1000 px de large.
+- Largeur 240 px, repliée à 88 px (icônes seules avec info-bulle) entre 720 et 1000 px de large, ou au choix avec « Réduire le menu » (en bas, choix mémorisé) au-delà.
 - Fond bleu nuit `#0E1830`. En haut : icône 44 px et nom. En bas : la version (« v0.5.0 ») en blanc à 54 %.
 - Un élément par destination (Accueil, puis les modules), icône contour 24 px et libellé 16 px blanc à 82 %.
 - Élément actif : pastille **vert plein** `#038432`, rayon 12 px, texte blanc gras.
@@ -198,6 +198,14 @@ Fond blanc, bordure 1 px, rayon 14 px. Pastille 52 px vert pâle avec l'icône c
 ### Bandeau d'état
 
 Fond vert pâle, rayon 12 px, texte vert foncé gras : pendant la recherche, un indicateur circulaire et une barre de progression ; à la fin, une coche « Recherche terminée · N adresses analysées ».
+
+### Panneau réduit
+
+Colonne de 72 px : double chevron en haut pour agrandir, puis l'essentiel. Recherche : son titre à la verticale et le bouton Rechercher rond en bas. Appareils : compteur et une pastille vert pâle par caméra (icône et fin de l'adresse IP, info-bulle avec le nom), bordure verte 2 px pour la caméra choisie. Sur mobile, la carte se réduit à son titre.
+
+### Plein écran
+
+Bouton `fullscreen` à droite du titre du panneau. Le panneau occupe toute la fenêtre, sans barre latérale ni titre de page ; Échap pour revenir. Dès 900 px de large, l'aperçu est à gauche et les réglages à droite.
 
 ### Onglets
 
@@ -280,7 +288,7 @@ Interrupteur DHCP, ports RTSP et HTTPS (lecture seule : non modifiables par ISAP
 | --- | --- | --- |
 | moins de 720 px | Barre du bas | Lignes d'outil, marges 16 px |
 | 720 à 1000 px | Barre latérale repliée (88 px) | Cartes d'outil, 2 colonnes |
-| plus de 1000 px | Barre latérale complète (240 px) | Cartes d'outil, 3 colonnes (colonne minimale 300 px) |
+| plus de 1000 px | Barre latérale complète (240 px) ou réduite (88 px) | Cartes d'outil, 3 colonnes (colonne minimale 300 px) |
 
 Page Caméras, selon la largeur disponible à droite de la barre latérale : moins de 700 px, une colonne (la fiche s'ouvre en plein écran) ; 700 à 1000 px, Recherche + Appareils ; plus de 1000 px, les trois colonnes.
 

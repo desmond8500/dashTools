@@ -45,9 +45,20 @@ class ImouCloudButton extends StatelessWidget {
 
 /// Colonne « Détails de la caméra » : connexion, aperçu en direct, nom et
 /// réseau. Les autres réglages (mot de passe, NTP, DNS, redémarrage) restent
-/// sur la fiche complète ([onMore]).
+/// sur la fiche complète ([onMore]). Dès 900 px de large, l'aperçu passe à
+/// gauche des réglages.
 class CameraPanel extends StatefulWidget {
-  const CameraPanel({super.key, required this.camera, this.onMore, this.onChanged, this.registry, this.imouCloud, this.configuratorFactory});
+  const CameraPanel({
+    super.key,
+    required this.camera,
+    this.onMore,
+    this.onChanged,
+    this.registry,
+    this.imouCloud,
+    this.configuratorFactory,
+    this.fullscreen = false,
+    this.onToggleFullscreen,
+  });
 
   final DiscoveredCamera camera;
   final VoidCallback? onMore;
@@ -56,6 +67,11 @@ class CameraPanel extends StatefulWidget {
   final VoidCallback? onChanged;
   final CameraRegistry? registry;
   final ImouCloudStore? imouCloud;
+
+  final bool fullscreen;
+
+  /// Affiche ou quitte le plein écran ; bouton masqué si `null`.
+  final VoidCallback? onToggleFullscreen;
 
   /// Injectable pour les tests.
   final CameraConfigurator Function(DiscoveredCamera, String user, String pass)? configuratorFactory;
@@ -272,45 +288,64 @@ class _CameraPanelState extends State<CameraPanel> {
                 'En ligne',
                 style: theme.textTheme.titleMedium?.copyWith(color: DashTheme.green, fontWeight: FontWeight.w700),
               ),
+              if (widget.onToggleFullscreen case final toggle?) ...[
+                const SizedBox(width: 8),
+                IconButton(
+                  key: const Key('panelFullscreen'),
+                  tooltip: widget.fullscreen ? 'Quitter le plein écran (Échap)' : 'Détails en plein écran',
+                  onPressed: toggle,
+                  icon: Icon(widget.fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
           if (_busy) const LinearProgressIndicator(color: DashTheme.green),
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                _preview(context, connected),
-                const SizedBox(height: 10),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final settings = connected ? _form(context) : _login(context);
+                if (box.maxWidth < 900) {
+                  return ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      _preview(context, connected),
+                      const SizedBox(height: 10),
+                      ..._identity(context),
+                      const SizedBox(height: 14),
+                      ...settings,
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      [cam.vendor.label, if (cam.model != null) cam.model!].join(' · '),
-                      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                    if (widget.registry != null)
-                      TextButton.icon(
-                        key: const Key('panelSaveToProject'),
-                        onPressed: () => widget.registry!.save(
-                          context,
-                          [cam],
-                          // Identifiants vérifiés par la caméra uniquement.
-                          username: _conf?.username ?? '',
-                          password: _conf?.password ?? '',
-                          protocol: _conf?.protocol,
-                        ),
-                        icon: const Icon(Icons.create_new_folder_outlined),
-                        label: const Text('Enregistrer dans un projet'),
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Toute la largeur, sauf si la hauteur manque.
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              heightFactor: 1,
+                              child: _preview(context, connected),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ..._identity(context),
+                        ],
                       ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      flex: 2,
+                      child: ListView(padding: EdgeInsets.zero, children: settings),
+                    ),
                   ],
-                ),
-                if (widget.imouCloud case final store? when cam.vendor == Vendor.imou)
-                  ImouCloudButton(store: store, camera: cam),
-                const SizedBox(height: 14),
-                if (!connected) ..._login(context) else ..._form(context),
-              ],
+                );
+              },
             ),
           ),
           if (connected && _tab != 2) ...[
@@ -351,6 +386,38 @@ class _CameraPanelState extends State<CameraPanel> {
         ],
       ),
     );
+  }
+
+  /// Marque et modèle, enregistrement dans un projet, accès au cloud.
+  List<Widget> _identity(BuildContext context) {
+    final theme = Theme.of(context);
+    return [
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            [cam.vendor.label, if (cam.model != null) cam.model!].join(' · '),
+            style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          if (widget.registry != null)
+            TextButton.icon(
+              key: const Key('panelSaveToProject'),
+              onPressed: () => widget.registry!.save(
+                context,
+                [cam],
+                // Identifiants vérifiés par la caméra uniquement.
+                username: _conf?.username ?? '',
+                password: _conf?.password ?? '',
+                protocol: _conf?.protocol,
+              ),
+              icon: const Icon(Icons.create_new_folder_outlined),
+              label: const Text('Enregistrer dans un projet'),
+            ),
+        ],
+      ),
+      if (widget.imouCloud case final store? when cam.vendor == Vendor.imou) ImouCloudButton(store: store, camera: cam),
+    ];
   }
 
   Widget _preview(BuildContext context, bool connected) {
@@ -404,7 +471,7 @@ class _CameraPanelState extends State<CameraPanel> {
                   right: 8,
                   bottom: 8,
                   child: IconButton.filled(
-                    tooltip: 'Plein écran',
+                    tooltip: 'Agrandir l\'image',
                     onPressed: _fullscreen,
                     style: IconButton.styleFrom(backgroundColor: Colors.black54),
                     icon: const Icon(Icons.fullscreen, color: Colors.white),
@@ -522,7 +589,13 @@ class _CameraPanelState extends State<CameraPanel> {
         ),
       ),
     );
-    return Row(children: [tab(0, 'Général'), tab(1, _ptz == null ? 'Paramètres avancés' : 'Avancés'), if (_ptz != null) tab(2, 'PTZ')]);
+    return Row(
+      children: [
+        tab(0, 'Général'),
+        tab(1, _ptz == null ? 'Paramètres avancés' : 'Avancés'),
+        if (_ptz != null) tab(2, 'PTZ'),
+      ],
+    );
   }
 
   Widget _row(List<Widget> children) => Row(

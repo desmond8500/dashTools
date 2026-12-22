@@ -2,9 +2,20 @@ import 'dart:io';
 
 import 'package:cam_net/cam_net.dart';
 import 'package:cam_net/simulator.dart';
+import 'package:dash_core/dash_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:module_cameras/module_cameras.dart';
+
+/// Taille de la fenêtre, vue aussi par MediaQuery (contrairement à setSurfaceSize).
+Future<void> _window(WidgetTester tester, Size size) async {
+  await tester.binding.setSurfaceSize(null);
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+}
 
 void main() {
   test('règle de mot de passe', () {
@@ -244,6 +255,101 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(sim.close);
+  });
+
+  group('panneaux réduits', () {
+    DiscoveryController controller() => DiscoveryController()
+      ..rangesText = '10.0.0.0/24'
+      ..cameras = [
+        DiscoveredCamera(ip: '10.0.0.1', vendor: Vendor.dahua, name: 'Quai'),
+        DiscoveredCamera(ip: '10.0.0.2', vendor: Vendor.hikvision),
+      ];
+
+    testWidgets('grand écran : colonnes étroites puis détails en plein écran', (tester) async {
+      await _window(tester, const Size(1500, 900));
+      final prefs = DashPrefs();
+      final c = controller()..useSadp = false..useOnvif = false..useDahua = false;
+      final page = CamerasModule(controller: c, prefs: prefs);
+      await tester.pumpWidget(MaterialApp(home: DashShell(title: 'DashTools', modules: [page])));
+      await tester.tap(find.text('Caméras').first);
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('searchToggle')));
+      await tester.pump();
+      expect(find.byKey(const Key('ranges')), findsNothing);
+      await tester.tap(find.byKey(const Key('resultsToggle')));
+      await tester.pump();
+      expect(find.text('Appareils détectés'), findsNothing);
+      expect(prefs.flag('camerasSearchCompact') && prefs.flag('camerasResultsCompact'), isTrue);
+
+      await tester.tap(find.text('.1'));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('panelPassword')), 'saisie');
+      await tester.tap(find.byKey(const Key('panelFullscreen')));
+      await tester.pump();
+      expect(find.byKey(const Key('sidebarToggle')), findsNothing);
+      expect(find.byKey(const Key('resultsToggle')), findsNothing);
+      expect(find.text('saisie'), findsOneWidget); // même panneau, rien de perdu
+      expect(tester.takeException(), isNull);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(const Key('sidebarToggle')), findsOneWidget);
+      expect(find.text('.2'), findsOneWidget);
+      expect(find.text('saisie'), findsOneWidget);
+
+      // Caméra disparue des résultats : on ne reste pas coincé en plein écran.
+      await tester.tap(find.byKey(const Key('panelFullscreen')));
+      await tester.pump();
+      c.update((c) => c.cameras = const []);
+      await tester.pump();
+      expect(find.byKey(const Key('sidebarToggle')), findsOneWidget);
+
+      // Recherche invalide depuis la colonne réduite : la carte se rouvre sur l'erreur.
+      await tester.pump();
+      c.rangesText = '10.0.0.999';
+      await tester.tap(find.byKey(const Key('searchToggle')));
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('ranges')), '10.0.0.999');
+      await tester.tap(find.byKey(const Key('searchToggle')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('search')));
+      await tester.pump();
+      expect(find.textContaining('invalide'), findsOneWidget);
+    });
+
+    testWidgets('plein écran conservé quand la fenêtre rétrécit', (tester) async {
+      await _window(tester, const Size(1500, 900));
+      final page = CamerasModule(controller: controller());
+      await tester.pumpWidget(MaterialApp(home: DashShell(title: 'DashTools', modules: [page])));
+      await tester.tap(find.text('Caméras').first);
+      await tester.pump();
+      await tester.tap(find.text('Quai'));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('panelFullscreen')));
+      await tester.pump();
+      await _window(tester, const Size(500, 800));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('panelFullscreen')));
+      await tester.pump();
+      expect(find.byKey(const Key('ranges')), findsOneWidget); // page mobile et sa navigation
+      expect(find.text('Accueil'), findsOneWidget);
+    });
+
+    testWidgets('mobile : les cartes se réduisent à leur titre', (tester) async {
+      await _window(tester, const Size(400, 1600));
+      await tester.pumpWidget(MaterialApp(home: DiscoveryPage(controller: controller())));
+      await tester.tap(find.byKey(const Key('searchToggle')));
+      await tester.pump();
+      expect(find.byKey(const Key('ranges')), findsNothing);
+      expect(find.byKey(const Key('search')), findsOneWidget);
+      expect(find.text('Quai'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('resultsToggle')));
+      await tester.pump();
+      expect(find.text('Quai'), findsNothing);
+      expect(find.text('Appareils détectés'), findsOneWidget);
+    });
   });
 }
 
